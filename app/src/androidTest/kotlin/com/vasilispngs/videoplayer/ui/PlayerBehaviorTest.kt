@@ -2,12 +2,30 @@
 
 package com.vasilispngs.videoplayer.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.CaptioningManager
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -32,12 +50,17 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
+import androidx.media3.common.text.SubtitleStyle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.SubtitleView
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -258,11 +281,141 @@ class PlayerBehaviorTest {
         compose.onNodeWithText("Episode 3.mkv").assertIsFocused()
     }
 
+    @Test
+    fun subtitlesIgnoreEmbeddedStylesAndApplyUserStyle() {
+        val text = "Sample subtitle"
+        val userStyle = SubtitleStyle.Builder()
+            .setForegroundColor(Color.YELLOW)
+            .setBackgroundColor(Color.TRANSPARENT)
+            .setWindowColor(Color.TRANSPARENT)
+            .setEdgeType(SubtitleStyle.EDGE_TYPE_OUTLINE)
+            .setEdgeColor(Color.BLUE)
+            .build()
+        lateinit var embeddedBitmap: Bitmap
+        lateinit var plainBitmap: Bitmap
+        compose.runOnUiThread {
+            embeddedBitmap = renderSubtitle(compose.activity, userStyle, 1.5f, styledCue(text), 640, 240)
+            plainBitmap = renderSubtitle(compose.activity, userStyle, 1.5f, Cue.Builder().setText(text).build(), 640, 240)
+        }
+        try {
+            assertTrue(embeddedBitmap.sameAs(plainBitmap))
+            val pixels = IntArray(embeddedBitmap.width * embeddedBitmap.height)
+            embeddedBitmap.getPixels(pixels, 0, embeddedBitmap.width, 0, 0, embeddedBitmap.width, embeddedBitmap.height)
+            assertTrue(pixels.any { it == Color.YELLOW })
+            assertTrue(pixels.any { it == Color.BLUE })
+            assertFalse(pixels.any { it == Color.RED || it == Color.GREEN || it == Color.MAGENTA })
+        } finally {
+            embeddedBitmap.recycle()
+            plainBitmap.recycle()
+        }
+
+        val player = RecordingPlayer(
+            positionMs = POSITION_MS,
+            durationMs = DURATION_MS,
+            cues = listOf(styledCue(text))
+        )
+        setPlayerContent(
+            player = player,
+            television = true,
+            keyboardMode = true,
+            modifier = Modifier.size(320.dp, 180.dp)
+        )
+        compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            var ready = false
+            compose.runOnUiThread {
+                val view = findSubtitleView(compose.activity.window.decorView)
+                ready = view != null && view.width > 0 && view.height > 0
+            }
+            ready
+        }
+
+        lateinit var liveBitmap: Bitmap
+        lateinit var expectedBitmap: Bitmap
+        lateinit var emptyBitmap: Bitmap
+        compose.runOnUiThread {
+            val view = checkNotNull(findSubtitleView(compose.activity.window.decorView))
+            val captioning = compose.activity.getSystemService(CaptioningManager::class.java)
+            val expectedStyle = captioning?.userStyle?.let(SubtitleStyle::fromCaptionStyle) ?: SubtitleStyle.DEFAULT
+            val expectedScale = captioning?.fontScale ?: 1f
+            liveBitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(liveBitmap))
+            expectedBitmap = renderSubtitle(
+                compose.activity,
+                expectedStyle,
+                expectedScale,
+                Cue.Builder().setText(text).build(),
+                view.width,
+                view.height
+            )
+            emptyBitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        }
+        try {
+            assertFalse(liveBitmap.sameAs(emptyBitmap))
+            assertTrue(liveBitmap.sameAs(expectedBitmap))
+        } finally {
+            liveBitmap.recycle()
+            expectedBitmap.recycle()
+            emptyBitmap.recycle()
+        }
+    }
+
+    private fun styledCue(text: String): Cue {
+        val styled = SpannableString(text).apply {
+            setSpan(ForegroundColorSpan(Color.RED), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(BackgroundColorSpan(Color.GREEN), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD_ITALIC), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(UnderlineSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(TypefaceSpan("serif"), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(AbsoluteSizeSpan(12), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(RelativeSizeSpan(0.4f), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return Cue.Builder()
+            .setText(styled)
+            .setTextSize(0.25f, Cue.TEXT_SIZE_TYPE_FRACTIONAL_IGNORE_PADDING)
+            .setWindowColor(Color.MAGENTA)
+            .build()
+    }
+
+    private fun renderSubtitle(
+        context: Context,
+        style: SubtitleStyle,
+        scale: Float,
+        cue: Cue,
+        width: Int,
+        height: Int
+    ): Bitmap {
+        val view = createSubtitleView(context).apply {
+            setStyle(style)
+            setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+            setCues(listOf(cue))
+            measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            layout(0, 0, width, height)
+        }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun findSubtitleView(root: View): SubtitleView? {
+        if (root is SubtitleView) return root
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                findSubtitleView(root.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
     private fun setPlayerContent(
         player: Player,
         television: Boolean,
         keyboardMode: Boolean,
-        stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS
+        stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS,
+        modifier: Modifier = Modifier.fillMaxSize()
     ) {
         compose.setContent {
             if (keyboardMode) {
@@ -273,7 +426,7 @@ class PlayerBehaviorTest {
             }
             VideoPlayerTheme(darkTheme = true) {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = modifier,
                     color = MaterialTheme.colorScheme.scrim,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
@@ -303,7 +456,8 @@ class PlayerBehaviorTest {
 
     private class RecordingPlayer(
         private var positionMs: Long,
-        private val durationMs: Long
+        private val durationMs: Long,
+        private val cues: List<Cue> = emptyList()
     ) : SimpleBasePlayer(Looper.getMainLooper()) {
         var playing = true
             private set
@@ -317,7 +471,8 @@ class PlayerBehaviorTest {
                         Player.COMMAND_PLAY_PAUSE,
                         Player.COMMAND_GET_TIMELINE,
                         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
-                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
+                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                        Player.COMMAND_GET_TEXT
                     )
                     .build()
             )
@@ -325,6 +480,7 @@ class PlayerBehaviorTest {
             .setPlaybackState(Player.STATE_READY)
             .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
             .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
+            .setCurrentCues(CueGroup(cues, 0L))
             .setPlaylist(
                 listOf(
                     MediaItemData.Builder("recording")

@@ -2,6 +2,7 @@
 
 package com.vasilispngs.videoplayer.ui
 
+import android.content.Context
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.SystemClock
@@ -94,6 +95,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
@@ -1198,6 +1201,11 @@ private fun TvProgressSlider(
     }
 }
 
+internal fun createSubtitleView(context: Context): SubtitleView = SubtitleView(context).apply {
+    setApplyEmbeddedStyles(false)
+    setApplyEmbeddedFontSizes(false)
+}
+
 @Composable
 private fun Subtitles(
     player: Player,
@@ -1205,17 +1213,21 @@ private fun Subtitles(
     onBoundsPositioned: (top: Float, bottom: Float) -> Unit
 ) {
     val context = LocalContext.current
-    val view = remember(context) { SubtitleView(context) }
+    val view = remember(context) { createSubtitleView(context) }
     val captioning: CaptioningManager? = remember(context) { context.getSystemService(CaptioningManager::class.java) }
-    var style by remember(captioning) { mutableStateOf(captioning?.userStyle) }
+    var style by remember(captioning) {
+        mutableStateOf(captioning?.userStyle?.let(SubtitleStyle::fromCaptionStyle) ?: SubtitleStyle.DEFAULT)
+    }
     var scale by remember(captioning) { mutableFloatStateOf(captioning?.fontScale ?: 1f) }
+    var appliedStyle by remember(view) { mutableStateOf<SubtitleStyle?>(null) }
+    var appliedScale by remember(view) { mutableFloatStateOf(Float.NaN) }
     var appliedBottomPadding by remember(view) { mutableFloatStateOf(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION) }
     var appliedCues by remember(view) { mutableStateOf<List<Cue>?>(null) }
     DisposableEffect(captioning) {
         if (captioning == null) return@DisposableEffect onDispose {}
         val listener = object : CaptioningManager.CaptioningChangeListener() {
             override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) {
-                style = userStyle
+                style = SubtitleStyle.fromCaptionStyle(userStyle)
             }
 
             override fun onFontScaleChanged(fontScale: Float) {
@@ -1223,11 +1235,15 @@ private fun Subtitles(
             }
         }
         captioning.addCaptioningChangeListener(listener)
+        style = SubtitleStyle.fromCaptionStyle(captioning.userStyle)
+        scale = captioning.fontScale
         onDispose { captioning.removeCaptioningChangeListener(listener) }
     }
-    LaunchedEffect(view, style, scale) {
-        style?.let { view.setStyle(SubtitleStyle.fromCaptionStyle(it)) } ?: view.setUserDefaultStyle()
-        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        captioning?.let {
+            style = SubtitleStyle.fromCaptionStyle(it.userStyle)
+            scale = it.fontScale
+        }
     }
     val cues = rememberCuesState(player).cues
     Box(
@@ -1242,6 +1258,14 @@ private fun Subtitles(
             factory = { view },
             modifier = Modifier.fillMaxSize(),
             update = {
+                if (appliedStyle != style) {
+                    it.setStyle(style)
+                    appliedStyle = style
+                }
+                if (appliedScale != scale) {
+                    it.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+                    appliedScale = scale
+                }
                 val fraction = bottomPaddingFraction()
                 if (appliedBottomPadding != fraction) {
                     it.setBottomPaddingFraction(fraction)
