@@ -300,7 +300,8 @@ internal fun PlayerContent(
     onRetry: () -> Unit,
     onExit: () -> Unit,
     onNext: (Uri) -> Unit,
-    television: Boolean = isTelevision()
+    television: Boolean = isTelevision(),
+    stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS
 ) {
     val scope = rememberCoroutineScope()
     val exoPlayer = player as? ExoPlayer
@@ -377,7 +378,7 @@ internal fun PlayerContent(
             interactions++
             stepSeekSettle?.cancel()
             stepSeekSettle = scope.launch {
-                delay(STEP_SEEK_SETTLE_MS)
+                delay(stepSeekSettleMs)
                 commitStepSeek()
             }
         }

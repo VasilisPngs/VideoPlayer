@@ -62,7 +62,7 @@ class PlayerBehaviorTest {
     @Test
     fun tvModeHidesStepButtonsAndCoalescesDpadSeekWithImmediatePreview() {
         val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS)
-        setPlayerContent(player, television = true, keyboardMode = true)
+        setPlayerContent(player, television = true, keyboardMode = true, stepSeekSettleMs = MANUAL_COMMIT_SETTLE_MS)
         compose.waitForIdle()
 
         compose.onNode(isFocused()).performKeyInput {
@@ -89,7 +89,7 @@ class PlayerBehaviorTest {
     @Test
     fun tvProgressBarUsesFixedStepsInsteadOfPercentJumps() {
         val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS)
-        setPlayerContent(player, television = true, keyboardMode = true)
+        setPlayerContent(player, television = true, keyboardMode = true, stepSeekSettleMs = MANUAL_COMMIT_SETTLE_MS)
         compose.waitForIdle()
 
         compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
@@ -168,7 +168,7 @@ class PlayerBehaviorTest {
             }
         }
         try {
-            setPlayerContent(exoPlayer, television = true, keyboardMode = true)
+            setPlayerContent(exoPlayer, television = true, keyboardMode = true, stepSeekSettleMs = MANUAL_COMMIT_SETTLE_MS)
             compose.waitUntil(timeoutMillis = 10_000L) {
                 var ready = false
                 compose.runOnUiThread { ready = exoPlayer.playbackState == Player.STATE_READY && exoPlayer.duration > 0L }
@@ -258,7 +258,12 @@ class PlayerBehaviorTest {
         compose.onNodeWithText("Episode 3.mkv").assertIsFocused()
     }
 
-    private fun setPlayerContent(player: Player, television: Boolean, keyboardMode: Boolean) {
+    private fun setPlayerContent(
+        player: Player,
+        television: Boolean,
+        keyboardMode: Boolean,
+        stepSeekSettleMs: Long? = null
+    ) {
         compose.setContent {
             if (keyboardMode) {
                 val inputModeManager = LocalInputModeManager.current
@@ -272,24 +277,46 @@ class PlayerBehaviorTest {
                     color = MaterialTheme.colorScheme.scrim,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
-                    PlayerContent(
-                        player = player,
-                        title = "Movie.mkv",
-                        subtitleDelay = 0L,
-                        nextUri = { null },
-                        failure = null,
-                        frameRateNotice = null,
-                        pausedOnResume = false,
-                        onShiftSubtitles = {},
-                        onResetSubtitles = {},
-                        onSelectAudio = {},
-                        onSelectText = {},
-                        onStop = {},
-                        onRetry = {},
-                        onExit = {},
-                        onNext = {},
-                        television = television
-                    )
+                    if (stepSeekSettleMs != null) {
+                        PlayerContent(
+                            player = player,
+                            title = "Movie.mkv",
+                            subtitleDelay = 0L,
+                            nextUri = { null },
+                            failure = null,
+                            frameRateNotice = null,
+                            pausedOnResume = false,
+                            onShiftSubtitles = {},
+                            onResetSubtitles = {},
+                            onSelectAudio = {},
+                            onSelectText = {},
+                            onStop = {},
+                            onRetry = {},
+                            onExit = {},
+                            onNext = {},
+                            television = television,
+                            stepSeekSettleMs = stepSeekSettleMs
+                        )
+                    } else {
+                        PlayerContent(
+                            player = player,
+                            title = "Movie.mkv",
+                            subtitleDelay = 0L,
+                            nextUri = { null },
+                            failure = null,
+                            frameRateNotice = null,
+                            pausedOnResume = false,
+                            onShiftSubtitles = {},
+                            onResetSubtitles = {},
+                            onSelectAudio = {},
+                            onSelectText = {},
+                            onStop = {},
+                            onRetry = {},
+                            onExit = {},
+                            onNext = {},
+                            television = television
+                        )
+                    }
                 }
             }
         }
@@ -329,7 +356,7 @@ class PlayerBehaviorTest {
                         .build()
                 )
             )
-            .setContentPositionMs(positionMs)
+            .setContentPositionMs(PositionSupplier.getConstant(positionMs))
             .build()
 
         override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
@@ -348,5 +375,6 @@ class PlayerBehaviorTest {
         const val POSITION_MS = 1_800_000L
         const val DURATION_MS = 7_200_000L
         const val SEEK_INCREMENT_MS = 10_000L
+        const val MANUAL_COMMIT_SETTLE_MS = 5_000L
     }
 }

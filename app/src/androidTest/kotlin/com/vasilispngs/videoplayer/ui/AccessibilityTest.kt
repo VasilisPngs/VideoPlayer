@@ -182,6 +182,7 @@ class AccessibilityTest {
         compose.setContent {
             val player = remember { PreviewPlayer() }
             val playFocus = remember { FocusRequester() }
+            val insets = if (isTelevision()) tvOverscan() else WindowInsets.safeDrawing
             VideoPlayerTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -191,7 +192,7 @@ class AccessibilityTest {
                     Box(modifier = Modifier.fillMaxSize()) {
                         PlayerTopControls(
                             player = player,
-                            insets = WindowInsets.safeDrawing,
+                            insets = insets,
                             audioEnabled = true,
                             subtitlesEnabled = true,
                             onExit = {},
@@ -201,7 +202,7 @@ class AccessibilityTest {
                         )
                         PlayerCenterControls(
                             player = player,
-                            insets = WindowInsets.safeDrawing,
+                            insets = insets,
                             playFocus = playFocus,
                             onInteraction = {},
                             modifier = Modifier.align(Alignment.Center)
@@ -209,7 +210,7 @@ class AccessibilityTest {
                         PlayerBottomControls(
                             player = player,
                             title = "Movie.mkv",
-                            insets = WindowInsets.safeDrawing,
+                            insets = insets,
                             onScrubStart = {},
                             onScrubEnd = {},
                             modifier = Modifier.align(Alignment.BottomCenter)
@@ -228,6 +229,7 @@ class AccessibilityTest {
         compose.setContent {
             val player = remember { PreviewPlayer() }
             val playFocus = remember { FocusRequester() }
+            val insets = if (isTelevision()) tvOverscan() else WindowInsets.safeDrawing
             VideoPlayerTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -237,7 +239,7 @@ class AccessibilityTest {
                     Box(modifier = Modifier.fillMaxSize()) {
                         PlayerTopControls(
                             player = player,
-                            insets = WindowInsets.safeDrawing,
+                            insets = insets,
                             audioEnabled = true,
                             subtitlesEnabled = true,
                             onExit = {},
@@ -247,7 +249,7 @@ class AccessibilityTest {
                         )
                         PlayerCenterControls(
                             player = player,
-                            insets = WindowInsets.safeDrawing,
+                            insets = insets,
                             playFocus = playFocus,
                             onInteraction = {},
                             modifier = Modifier.align(Alignment.Center)
@@ -255,7 +257,7 @@ class AccessibilityTest {
                         PlayerBottomControls(
                             player = player,
                             title = "Movie.mkv",
-                            insets = WindowInsets.safeDrawing,
+                            insets = insets,
                             onScrubStart = {},
                             onScrubEnd = {},
                             previewPositionMs = POSITION + 30_000L,
@@ -388,7 +390,7 @@ class AccessibilityTest {
                         .build()
                 )
             )
-            .setContentPositionMs(POSITION)
+            .setContentPositionMs(PositionSupplier.getConstant(POSITION))
             .build()
     }
 
