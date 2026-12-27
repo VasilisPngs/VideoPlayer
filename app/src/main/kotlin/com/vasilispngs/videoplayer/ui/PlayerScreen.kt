@@ -115,8 +115,6 @@ import androidx.media3.ui.compose.indicators.ProgressIndicator
 import androidx.media3.ui.compose.material3.Player as MediaPlayer
 import androidx.media3.ui.compose.material3.PlayerDefaults
 import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
-import androidx.media3.ui.compose.material3.buttons.SeekBackButton
-import androidx.media3.ui.compose.material3.buttons.SeekForwardButton
 import androidx.media3.ui.compose.material3.indicator.BufferingIndicator
 import androidx.media3.ui.compose.material3.indicator.PositionText
 import androidx.media3.ui.compose.material3.indicator.ProgressSlider
@@ -508,7 +506,7 @@ internal fun PlayerContent(
                                 val forward = offset.x >= size.width / 2f
                                 val delta = if (forward) player.seekForwardIncrement else -player.seekBackIncrement
                                 currentStepSeek(delta)
-                                if (controlsVisible) interactions++
+                                controls = true
                             }
                         }
                     }
@@ -609,8 +607,7 @@ internal fun PlayerContent(
                     television = television,
                     hasPendingSeek = { pendingSeekTarget != null },
                     onCommitSeek = commitStepSeek,
-                    onDirectionalSeek = directionalSeek,
-                    onStepSeek = stepSeek
+                    onDirectionalSeek = directionalSeek
                 )
             },
             bottomControls = {
@@ -971,8 +968,7 @@ internal fun PlayerCenterControls(
     television: Boolean = isTelevision(),
     hasPendingSeek: () -> Boolean = { false },
     onCommitSeek: () -> Unit = {},
-    onDirectionalSeek: ((Boolean) -> Unit)? = null,
-    onStepSeek: ((Long) -> Unit)? = null
+    onDirectionalSeek: ((Boolean) -> Unit)? = null
 ) {
     var consumedCenterCommit by remember { mutableStateOf(false) }
     PlayerDefaults.CenterControls(
@@ -981,24 +977,7 @@ internal fun PlayerCenterControls(
             .fillMaxWidth()
             .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
         backSecondary = {},
-        forwardSecondary = {},
-        back = {
-            if (!television) {
-                SeekBackButton(
-                    player = player,
-                    painter = { painterResource(R.drawable.ic_replay_10) },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                    onClick = {
-                        onInteraction()
-                        if (onStepSeek != null) {
-                            onStepSeek(-(player?.seekBackIncrement ?: BASE_SEEK_STEP_MS))
-                        } else {
-                            this.onClick()
-                        }
-                    }
-                )
-            }
-        },
+        back = {},
         central = {
             PlayPauseButton(
                 player = player,
@@ -1056,23 +1035,8 @@ internal fun PlayerCenterControls(
                 }
             )
         },
-        forward = {
-            if (!television) {
-                SeekForwardButton(
-                    player = player,
-                    painter = { painterResource(R.drawable.ic_forward_10) },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                    onClick = {
-                        onInteraction()
-                        if (onStepSeek != null) {
-                            onStepSeek(player?.seekForwardIncrement ?: BASE_SEEK_STEP_MS)
-                        } else {
-                            this.onClick()
-                        }
-                    }
-                )
-            }
-        }
+        forward = {},
+        forwardSecondary = {}
     )
 }
 

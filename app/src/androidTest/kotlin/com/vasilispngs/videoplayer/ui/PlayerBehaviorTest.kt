@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -22,12 +23,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
@@ -129,25 +132,24 @@ class PlayerBehaviorTest {
     }
 
     @Test
-    fun phoneModeShowsStepButtonsAndCoalescesRapidTaps() {
+    fun phoneModeHidesStepButtonsAndSeeksWithEdgeDoubleTap() {
         val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS)
-        setPlayerContent(player, television = false, keyboardMode = true)
+        setPlayerContent(player, television = false, keyboardMode = false)
         compose.waitForIdle()
 
-        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onRoot().performTouchInput {
+            doubleClick(Offset(width * 0.85f, height * 0.5f))
+        }
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Skip back", substring = true).assertIsDisplayed()
-        val forward = compose.onNodeWithContentDescription("Skip forward", substring = true)
-        forward.assertIsDisplayed()
 
-        forward.performClick()
-        forward.performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("30:20").assertIsDisplayed()
+        compose.onNodeWithText("30:10").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Skip back", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Skip forward", substring = true).assertDoesNotExist()
         assertTrue(player.seeks.isEmpty())
 
         compose.waitUntil(timeoutMillis = 3_000L) { player.seeks.isNotEmpty() }
-        assertEquals(listOf(POSITION_MS + 20_000L), player.seeks)
+        assertEquals(listOf(POSITION_MS + 10_000L), player.seeks)
     }
 
     @Test
