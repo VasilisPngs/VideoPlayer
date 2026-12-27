@@ -179,46 +179,7 @@ class AccessibilityTest {
 
     @Test
     fun playerControls() {
-        compose.setContent {
-            val player = remember { PreviewPlayer() }
-            val playFocus = remember { FocusRequester() }
-            val insets = if (isTelevision()) tvOverscan() else WindowInsets.safeDrawing
-            VideoPlayerTheme(darkTheme = true) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.scrim,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        PlayerTopControls(
-                            player = player,
-                            insets = insets,
-                            audioEnabled = true,
-                            subtitlesEnabled = true,
-                            onExit = {},
-                            onAudio = {},
-                            onSubtitles = {},
-                            modifier = Modifier.align(Alignment.TopCenter)
-                        )
-                        PlayerCenterControls(
-                            player = player,
-                            insets = insets,
-                            playFocus = playFocus,
-                            onInteraction = {},
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                        PlayerBottomControls(
-                            player = player,
-                            title = "Movie.mkv",
-                            insets = insets,
-                            onScrubStart = {},
-                            onScrubEnd = {},
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-                }
-            }
-        }
+        showPlayerControls()
         compose.onNodeWithText("Movie.mkv").assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
         screenshot("player_controls_dark")
@@ -226,47 +187,7 @@ class AccessibilityTest {
 
     @Test
     fun playerControlsSeeking() {
-        compose.setContent {
-            val player = remember { PreviewPlayer() }
-            val playFocus = remember { FocusRequester() }
-            val insets = if (isTelevision()) tvOverscan() else WindowInsets.safeDrawing
-            VideoPlayerTheme(darkTheme = true) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.scrim,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        PlayerTopControls(
-                            player = player,
-                            insets = insets,
-                            audioEnabled = true,
-                            subtitlesEnabled = true,
-                            onExit = {},
-                            onAudio = {},
-                            onSubtitles = {},
-                            modifier = Modifier.align(Alignment.TopCenter)
-                        )
-                        PlayerCenterControls(
-                            player = player,
-                            insets = insets,
-                            playFocus = playFocus,
-                            onInteraction = {},
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                        PlayerBottomControls(
-                            player = player,
-                            title = "Movie.mkv",
-                            insets = insets,
-                            onScrubStart = {},
-                            onScrubEnd = {},
-                            previewPositionMs = POSITION + 30_000L,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-                }
-            }
-        }
+        showPlayerControls(previewPositionMs = POSITION + 30_000L)
         compose.onNodeWithText("30:30").assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
         screenshot("player_controls_seeking_dark")
@@ -330,6 +251,50 @@ class AccessibilityTest {
         )
     }
 
+    private fun showPlayerControls(previewPositionMs: Long? = null) {
+        compose.setContent {
+            val player = remember { PreviewPlayer() }
+            val playFocus = remember { FocusRequester() }
+            val insets = if (isTelevision()) tvOverscan() else WindowInsets.safeDrawing
+            VideoPlayerTheme(darkTheme = true) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.scrim,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PlayerTopControls(
+                            player = player,
+                            insets = insets,
+                            audioEnabled = true,
+                            subtitlesEnabled = true,
+                            onExit = {},
+                            onAudio = {},
+                            onSubtitles = {},
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                        PlayerCenterControls(
+                            player = player,
+                            insets = insets,
+                            playFocus = playFocus,
+                            onInteraction = {},
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                        PlayerBottomControls(
+                            player = player,
+                            title = "Movie.mkv",
+                            insets = insets,
+                            onScrubStart = {},
+                            onScrubEnd = {},
+                            previewPositionMs = previewPositionMs,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {
             VideoPlayerTheme(darkTheme = dark) { content() }
@@ -370,8 +335,6 @@ class AccessibilityTest {
                 Player.Commands.Builder()
                     .addAll(
                         Player.COMMAND_PLAY_PAUSE,
-                        Player.COMMAND_SEEK_BACK,
-                        Player.COMMAND_SEEK_FORWARD,
                         Player.COMMAND_GET_TIMELINE,
                         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
                         Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
@@ -380,8 +343,6 @@ class AccessibilityTest {
             )
             .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(Player.STATE_READY)
-            .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
-            .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
             .setPlaylist(
                 listOf(
                     MediaItemData.Builder("preview")
@@ -398,6 +359,5 @@ class AccessibilityTest {
         const val SIZE = 4_000_000_000L
         const val POSITION = 1_800_000L
         const val DURATION = 7_200_000L
-        const val SEEK_INCREMENT_MS = 10_000L
     }
 }

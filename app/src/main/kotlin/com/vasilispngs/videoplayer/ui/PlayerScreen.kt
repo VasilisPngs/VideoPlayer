@@ -147,7 +147,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val NEXT_COUNTDOWN_SECONDS = 10
 private const val CHECKPOINT_INTERVAL_MS = 15_000L
 private const val SEEK_STREAK_WINDOW_MS = 1_000L
-private const val STEP_SEEK_SETTLE_MS = 400L
+internal const val STEP_SEEK_SETTLE_MS = 400L
 private const val BASE_SEEK_STEP_MS = 10_000L
 private const val MAX_SUBTITLE_BOTTOM_PADDING_FRACTION = 0.5f
 

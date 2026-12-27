@@ -262,7 +262,7 @@ class PlayerBehaviorTest {
         player: Player,
         television: Boolean,
         keyboardMode: Boolean,
-        stepSeekSettleMs: Long? = null
+        stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS
     ) {
         compose.setContent {
             if (keyboardMode) {
@@ -277,46 +277,25 @@ class PlayerBehaviorTest {
                     color = MaterialTheme.colorScheme.scrim,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
-                    if (stepSeekSettleMs != null) {
-                        PlayerContent(
-                            player = player,
-                            title = "Movie.mkv",
-                            subtitleDelay = 0L,
-                            nextUri = { null },
-                            failure = null,
-                            frameRateNotice = null,
-                            pausedOnResume = false,
-                            onShiftSubtitles = {},
-                            onResetSubtitles = {},
-                            onSelectAudio = {},
-                            onSelectText = {},
-                            onStop = {},
-                            onRetry = {},
-                            onExit = {},
-                            onNext = {},
-                            television = television,
-                            stepSeekSettleMs = stepSeekSettleMs
-                        )
-                    } else {
-                        PlayerContent(
-                            player = player,
-                            title = "Movie.mkv",
-                            subtitleDelay = 0L,
-                            nextUri = { null },
-                            failure = null,
-                            frameRateNotice = null,
-                            pausedOnResume = false,
-                            onShiftSubtitles = {},
-                            onResetSubtitles = {},
-                            onSelectAudio = {},
-                            onSelectText = {},
-                            onStop = {},
-                            onRetry = {},
-                            onExit = {},
-                            onNext = {},
-                            television = television
-                        )
-                    }
+                    PlayerContent(
+                        player = player,
+                        title = "Movie.mkv",
+                        subtitleDelay = 0L,
+                        nextUri = { null },
+                        failure = null,
+                        frameRateNotice = null,
+                        pausedOnResume = false,
+                        onShiftSubtitles = {},
+                        onResetSubtitles = {},
+                        onSelectAudio = {},
+                        onSelectText = {},
+                        onStop = {},
+                        onRetry = {},
+                        onExit = {},
+                        onNext = {},
+                        television = television,
+                        stepSeekSettleMs = stepSeekSettleMs
+                    )
                 }
             }
         }
@@ -336,8 +315,6 @@ class PlayerBehaviorTest {
                 Player.Commands.Builder()
                     .addAll(
                         Player.COMMAND_PLAY_PAUSE,
-                        Player.COMMAND_SEEK_BACK,
-                        Player.COMMAND_SEEK_FORWARD,
                         Player.COMMAND_GET_TIMELINE,
                         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
                         Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
