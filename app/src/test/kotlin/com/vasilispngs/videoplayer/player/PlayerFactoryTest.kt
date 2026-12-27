@@ -11,10 +11,13 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.BaseRenderer
 import androidx.media3.exoplayer.RendererCapabilities
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import com.vasilispngs.videoplayer.ui.seekParametersForStep
+import com.vasilispngs.videoplayer.ui.seekStepMs
 import com.vasilispngs.videoplayer.ui.stepSeekTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,6 +112,22 @@ class PlayerFactoryTest {
 
         val unknownDuration = stepSeekTarget(currentPositionMs = 10_000L, pendingTargetMs = 20_000L, deltaMs = 10_000L, durationMs = C.TIME_UNSET)
         assertEquals(30_000L, unknownDuration)
+    }
+
+    @Test
+    fun `escalates seek steps and picks direction-aligned sync parameters`() {
+        assertEquals(10_000L, seekStepMs(1))
+        assertEquals(10_000L, seekStepMs(3))
+        assertEquals(30_000L, seekStepMs(4))
+        assertEquals(30_000L, seekStepMs(7))
+        assertEquals(60_000L, seekStepMs(8))
+        assertEquals(60_000L, seekStepMs(12))
+        assertEquals(300_000L, seekStepMs(13))
+
+        assertEquals(SeekParameters.PREVIOUS_SYNC, seekParametersForStep(60_000L, 40_000L))
+        assertEquals(SeekParameters.NEXT_SYNC, seekParametersForStep(60_000L, 80_000L))
+        assertEquals(SeekParameters.CLOSEST_SYNC, seekParametersForStep(60_000L, 60_000L))
+        assertEquals(SeekParameters.CLOSEST_SYNC, seekParametersForStep(null, 60_000L))
     }
 
     private fun codecInfo(name: String, mimeType: String, hardware: Boolean = false): MediaCodecInfo =

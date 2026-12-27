@@ -46,10 +46,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,9 +74,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +88,7 @@ import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -106,12 +111,14 @@ import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.indicators.ProgressIndicator
 import androidx.media3.ui.compose.material3.Player as MediaPlayer
 import androidx.media3.ui.compose.material3.PlayerDefaults
 import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
 import androidx.media3.ui.compose.material3.buttons.SeekBackButton
 import androidx.media3.ui.compose.material3.buttons.SeekForwardButton
 import androidx.media3.ui.compose.material3.indicator.BufferingIndicator
+import androidx.media3.ui.compose.material3.indicator.PositionText
 import androidx.media3.ui.compose.material3.indicator.ProgressSlider
 import androidx.media3.ui.compose.state.SHOW_REPLAY_ON_ENDED
 import androidx.media3.ui.compose.state.SHOW_RETRY_ON_ERROR
@@ -140,15 +147,21 @@ import kotlin.time.Duration.Companion.seconds
 private const val NEXT_COUNTDOWN_SECONDS = 10
 private const val CHECKPOINT_INTERVAL_MS = 15_000L
 private const val SEEK_STREAK_WINDOW_MS = 1_000L
-private const val STEP_SEEK_SETTLE_MS = 350L
+private const val STEP_SEEK_SETTLE_MS = 400L
 private const val BASE_SEEK_STEP_MS = 10_000L
 private const val MAX_SUBTITLE_BOTTOM_PADDING_FRACTION = 0.5f
 
-private fun seekStepMs(streak: Int): Long = when {
+internal fun seekStepMs(streak: Int): Long = when {
     streak <= 3 -> BASE_SEEK_STEP_MS
     streak <= 7 -> 30_000L
     streak <= 12 -> 60_000L
     else -> 300_000L
+}
+
+internal fun seekParametersForStep(originPositionMs: Long?, targetPositionMs: Long): SeekParameters = when {
+    originPositionMs != null && targetPositionMs < originPositionMs -> SeekParameters.PREVIOUS_SYNC
+    originPositionMs != null && targetPositionMs > originPositionMs -> SeekParameters.NEXT_SYNC
+    else -> SeekParameters.CLOSEST_SYNC
 }
 
 internal fun stepSeekTarget(
@@ -174,6 +187,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     var pausedOnResume by remember { mutableStateOf(false) }
     var attempt by remember(viewModel) { mutableIntStateOf(0) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
+    val subtitleDelay by viewModel.subtitleDelayMs.collectAsStateWithLifecycle()
     val onRetry: () -> Unit = { attempt++ }
 
     DisposableEffect(window) {
@@ -240,10 +254,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
             player?.let {
                 PlayerContent(
                     player = it,
-                    viewModel = viewModel,
+                    title = viewModel.uri.fileName,
+                    subtitleDelay = subtitleDelay,
+                    nextUri = { viewModel.next },
                     failure = failure,
                     frameRateNotice = frameRateNotice,
                     pausedOnResume = pausedOnResume,
+                    onShiftSubtitles = viewModel::shiftSubtitles,
+                    onResetSubtitles = viewModel::resetSubtitles,
+                    onSelectAudio = { group -> viewModel.selectAudio(it, group) },
+                    onSelectText = { group -> viewModel.selectText(it, group) },
+                    onStop = { viewModel.stop(it) },
                     onRetry = onRetry,
                     onExit = onExit,
                     onNext = onNext
@@ -265,17 +286,24 @@ private fun overlayInsets(): WindowInsets = if (isTelevision()) {
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerContent(
+internal fun PlayerContent(
     player: Player,
-    viewModel: PlayerViewModel,
+    title: String,
+    subtitleDelay: Long,
+    nextUri: () -> Uri?,
     failure: ErrorCode?,
     frameRateNotice: CompletableDeferred<Unit>?,
     pausedOnResume: Boolean,
+    onShiftSubtitles: (Boolean) -> Unit,
+    onResetSubtitles: () -> Unit,
+    onSelectAudio: (Tracks.Group) -> Unit,
+    onSelectText: (Tracks.Group?) -> Unit,
+    onStop: () -> Unit,
     onRetry: () -> Unit,
     onExit: () -> Unit,
-    onNext: (Uri) -> Unit
+    onNext: (Uri) -> Unit,
+    television: Boolean = isTelevision()
 ) {
-    val subtitleDelay by viewModel.subtitleDelayMs.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val exoPlayer = player as? ExoPlayer
     val playPause = rememberPlayPauseButtonState(player)
@@ -283,13 +311,12 @@ private fun PlayerContent(
     val playbackError = failure ?: error?.let { ErrorCode.Named(it.errorCodeName) }
     val exit by rememberUpdatedState(onExit)
     val insets = overlayInsets()
-    val television = isTelevision()
     val inputModeManager = LocalInputModeManager.current
     var controls by remember { mutableStateOf(false) }
     var focusControls by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
-    var stepSeeking by remember { mutableStateOf(false) }
     var pendingSeekTarget by remember(player) { mutableStateOf<Long?>(null) }
+    var seekOriginPosition by remember(player) { mutableStateOf<Long?>(null) }
     var stepSeekSettle by remember(player) { mutableStateOf<Job?>(null) }
     var menu by remember { mutableStateOf<Menu?>(null) }
     var syncing by remember { mutableStateOf(false) }
@@ -297,9 +324,9 @@ private fun PlayerContent(
     var tracks by remember(player) { mutableStateOf(player.currentTracks) }
     var interactions by remember { mutableIntStateOf(0) }
     var rootFocused by remember { mutableStateOf(false) }
-    var lastSeekKey by remember { mutableStateOf<Key?>(null) }
-    var lastSeekAt by remember { mutableLongStateOf(0L) }
-    var seekStreak by remember { mutableIntStateOf(0) }
+    var lastSeekForward by remember(player) { mutableStateOf<Boolean?>(null) }
+    var lastSeekAt by remember(player) { mutableLongStateOf(0L) }
+    var seekStreak by remember(player) { mutableIntStateOf(0) }
     var bottomControlsTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var subtitlesTop by remember { mutableFloatStateOf(0f) }
     var subtitlesBottom by remember { mutableFloatStateOf(0f) }
@@ -322,38 +349,66 @@ private fun PlayerContent(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "subtitleBottomPadding"
     )
-    val finishStepSeek: () -> Unit = {
+    val cancelStepSeek: () -> Unit = {
         stepSeekSettle?.cancel()
         stepSeekSettle = null
         pendingSeekTarget = null
-        if (stepSeeking) {
-            stepSeeking = false
+        seekOriginPosition = null
+        seekStreak = 0
+        lastSeekForward = null
+    }
+    val commitStepSeek: () -> Unit = {
+        val target = pendingSeekTarget
+        val origin = seekOriginPosition
+        cancelStepSeek()
+        if (target != null && player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
             if (exoPlayer != null && !exoPlayer.isReleased) {
-                if (!scrubbing) exoPlayer.setScrubbingModeEnabled(false)
+                exoPlayer.setSeekParameters(seekParametersForStep(origin, target))
+            }
+            player.seekTo(target)
+            if (exoPlayer != null && !exoPlayer.isReleased && !player.currentTimeline.isEmpty) {
                 exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
             }
+            interactions++
         }
     }
     val stepSeek: (Long) -> Unit = { delta ->
         if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
-            val target = stepSeekTarget(player.currentPosition, pendingSeekTarget, delta, player.duration)
-            pendingSeekTarget = target
-            if (exoPlayer != null && !exoPlayer.isReleased) {
-                exoPlayer.setSeekParameters(if (delta < 0L) SeekParameters.PREVIOUS_SYNC else SeekParameters.NEXT_SYNC)
-                if (!scrubbing) {
-                    stepSeeking = true
-                    exoPlayer.setScrubbingModeEnabled(true)
-                }
-            }
-            player.seekTo(target)
+            if (seekOriginPosition == null) seekOriginPosition = player.currentPosition
+            pendingSeekTarget = stepSeekTarget(player.currentPosition, pendingSeekTarget, delta, player.duration)
+            interactions++
             stepSeekSettle?.cancel()
             stepSeekSettle = scope.launch {
                 delay(STEP_SEEK_SETTLE_MS)
-                finishStepSeek()
+                commitStepSeek()
             }
         }
     }
+    val directionalSeek: (Boolean) -> Unit = { forward ->
+        val now = SystemClock.elapsedRealtime()
+        seekStreak = if (forward == lastSeekForward && now - lastSeekAt <= SEEK_STREAK_WINDOW_MS) {
+            seekStreak + 1
+        } else {
+            1
+        }
+        lastSeekForward = forward
+        lastSeekAt = now
+        val step = seekStepMs(seekStreak)
+        stepSeek(if (forward) step else -step)
+    }
+    val commitDirectPosition: (Long) -> Unit = { target ->
+        cancelStepSeek()
+        scrubbing = false
+        if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+            if (exoPlayer != null && !exoPlayer.isReleased) {
+                exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            }
+            player.seekTo(target.coerceAtLeast(0L))
+            interactions++
+        }
+    }
     val hide = {
+        cancelStepSeek()
         root.requestFocus()
         controls = false
         syncing = false
@@ -367,7 +422,8 @@ private fun PlayerContent(
     val hasNext by rememberUpdatedState(next != null)
     val controlsVisible by rememberUpdatedState(controls)
     val currentStepSeek by rememberUpdatedState(stepSeek)
-    val currentFinishStepSeek by rememberUpdatedState(finishStepSeek)
+    val currentCancelStepSeek by rememberUpdatedState(cancelStepSeek)
+    val currentNextUri by rememberUpdatedState(nextUri)
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -387,13 +443,13 @@ private fun PlayerContent(
                     next = null
                     return
                 }
-                val upcoming = viewModel.next
+                val upcoming = currentNextUri()
                 if (upcoming != null) next = upcoming else exit()
             }
         }
         player.addListener(listener)
         onDispose {
-            currentFinishStepSeek()
+            currentCancelStepSeek()
             player.removeListener(listener)
         }
     }
@@ -409,7 +465,7 @@ private fun PlayerContent(
 
     LaunchedEffect(playbackError != null, next != null) {
         if (playbackError != null || next != null) {
-            finishStepSeek()
+            cancelStepSeek()
             controls = false
             syncing = false
             scrubbing = false
@@ -417,8 +473,8 @@ private fun PlayerContent(
         }
     }
 
-    LaunchedEffect(controls, interactions, playing, menu, scrubbing, stepSeeking) {
-        if (controls && playing && menu == null && !scrubbing && !stepSeeking) {
+    LaunchedEffect(controls, interactions, playing, menu, scrubbing, pendingSeekTarget != null) {
+        if (controls && playing && menu == null && !scrubbing && pendingSeekTarget == null) {
             delay(PlayerControlView.DEFAULT_SHOW_TIMEOUT_MS.milliseconds)
             hide()
         }
@@ -426,7 +482,7 @@ private fun PlayerContent(
 
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = controls || syncing,
+        isBackEnabled = controls || syncing || pendingSeekTarget != null,
         onBackCompleted = hide
     )
 
@@ -458,6 +514,19 @@ private fun PlayerContent(
                     }
                 )
             }
+            .onPreviewKeyEvent { event ->
+                if (hasError || hasNext || syncing || switching || menu != null) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.MediaRewind, Key.MediaFastForward -> {
+                        if (event.type == KeyEventType.KeyDown) {
+                            directionalSeek(event.key == Key.MediaFastForward)
+                            controls = true
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
             .onFocusChanged { rootFocused = it.isFocused }
             .focusRequester(root)
             .focusable()
@@ -467,22 +536,20 @@ private fun PlayerContent(
                 if (!rootFocused || hasError) return@onKeyEvent false
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        finishStepSeek()
-                        Util.handlePlayPauseButtonAction(player)
-                        controls = !player.playWhenReady
-                    }
-                    Key.DirectionLeft, Key.DirectionRight, Key.MediaRewind, Key.MediaFastForward -> {
-                        val now = SystemClock.elapsedRealtime()
-                        seekStreak = if (event.key == lastSeekKey && now - lastSeekAt <= SEEK_STREAK_WINDOW_MS) {
-                            seekStreak + 1
+                        if (pendingSeekTarget != null) {
+                            commitStepSeek()
                         } else {
-                            1
+                            Util.handlePlayPauseButtonAction(player)
+                            controls = !player.playWhenReady
+                            if (!player.playWhenReady) focusControls = true
                         }
-                        lastSeekKey = event.key
-                        lastSeekAt = now
-                        val step = seekStepMs(seekStreak)
-                        val forward = event.key == Key.DirectionRight || event.key == Key.MediaFastForward
-                        stepSeek(if (forward) step else -step)
+                    }
+                    Key.DirectionLeft, Key.NumPadDirectionLeft -> {
+                        directionalSeek(false)
+                        controls = true
+                    }
+                    Key.DirectionRight, Key.NumPadDirectionRight -> {
+                        directionalSeek(true)
                         controls = true
                     }
                     Key.DirectionUp, Key.DirectionDown -> {
@@ -539,21 +606,40 @@ private fun PlayerContent(
                     insets = insets,
                     playFocus = playFocus,
                     onInteraction = { interactions++ },
-                    onPlayPause = finishStepSeek,
+                    television = television,
+                    hasPendingSeek = { pendingSeekTarget != null },
+                    onCommitSeek = commitStepSeek,
+                    onDirectionalSeek = directionalSeek,
                     onStepSeek = stepSeek
                 )
             },
             bottomControls = {
                 PlayerBottomControls(
                     player = player,
-                    title = viewModel.uri.fileName,
+                    title = title,
                     insets = insets,
-                    onScrubStart = {
+                    television = television,
+                    previewPositionMs = pendingSeekTarget,
+                    onDirectionalSeek = directionalSeek,
+                    onCenterAction = {
+                        if (pendingSeekTarget != null) {
+                            commitStepSeek()
+                        } else {
+                            Util.handlePlayPauseButtonAction(player)
+                            interactions++
+                        }
+                    },
+                    onPointerPreview = { target ->
                         scrubbing = true
                         stepSeekSettle?.cancel()
                         stepSeekSettle = null
-                        pendingSeekTarget = null
-                        stepSeeking = false
+                        pendingSeekTarget = target
+                        interactions++
+                    },
+                    onPointerCommit = commitDirectPosition,
+                    onScrubStart = {
+                        scrubbing = true
+                        cancelStepSeek()
                         if (exoPlayer != null && !exoPlayer.isReleased) {
                             exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
                         }
@@ -584,8 +670,8 @@ private fun PlayerContent(
         ) {
             SubtitleSync(
                 delayMs = subtitleDelay,
-                onShift = viewModel::shiftSubtitles,
-                onReset = viewModel::resetSubtitles,
+                onShift = onShiftSubtitles,
+                onReset = onResetSubtitles,
                 onClose = hide
             )
         }
@@ -601,7 +687,7 @@ private fun PlayerContent(
                 NextVideo(
                     name = upcoming.fileName,
                     onPlay = {
-                        viewModel.stop(player)
+                        onStop()
                         player.stop()
                         onNext(upcoming)
                     },
@@ -642,7 +728,7 @@ private fun PlayerContent(
             options = tracks.audio,
             current = tracks.audio.firstOrNull(Tracks.Group::isSelected),
             onDismiss = { menu = null },
-            onSelect = { group -> group?.let { viewModel.selectAudio(player, it) } },
+            onSelect = { group -> group?.let(onSelectAudio) },
             label = { group -> group?.let { trackName(it) }.orEmpty() }
         )
         Menu.Subtitles -> {
@@ -652,7 +738,7 @@ private fun PlayerContent(
                 options = listOf(null) + tracks.text,
                 current = current,
                 onDismiss = { menu = null },
-                onSelect = { viewModel.selectText(player, it) },
+                onSelect = onSelectText,
                 label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
                 extraButton = {
                     TextButton(
@@ -882,9 +968,13 @@ internal fun PlayerCenterControls(
     playFocus: FocusRequester,
     onInteraction: () -> Unit,
     modifier: Modifier = Modifier,
-    onPlayPause: () -> Unit = {},
+    television: Boolean = isTelevision(),
+    hasPendingSeek: () -> Boolean = { false },
+    onCommitSeek: () -> Unit = {},
+    onDirectionalSeek: ((Boolean) -> Unit)? = null,
     onStepSeek: ((Long) -> Unit)? = null
 ) {
+    var consumedCenterCommit by remember { mutableStateOf(false) }
     PlayerDefaults.CenterControls(
         player = player,
         modifier = modifier
@@ -893,26 +983,59 @@ internal fun PlayerCenterControls(
         backSecondary = {},
         forwardSecondary = {},
         back = {
-            SeekBackButton(
-                player = player,
-                painter = { painterResource(R.drawable.ic_replay_10) },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                onClick = {
-                    onInteraction()
-                    if (onStepSeek != null) {
-                        onStepSeek(-(player?.seekBackIncrement ?: BASE_SEEK_STEP_MS))
-                    } else {
-                        this.onClick()
+            if (!television) {
+                SeekBackButton(
+                    player = player,
+                    painter = { painterResource(R.drawable.ic_replay_10) },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                    onClick = {
+                        onInteraction()
+                        if (onStepSeek != null) {
+                            onStepSeek(-(player?.seekBackIncrement ?: BASE_SEEK_STEP_MS))
+                        } else {
+                            this.onClick()
+                        }
                     }
-                }
-            )
+                )
+            }
         },
         central = {
             PlayPauseButton(
                 player = player,
                 modifier = Modifier
                     .size(IconButtonDefaults.mediumContainerSize())
-                    .focusRequester(playFocus),
+                    .focusRequester(playFocus)
+                    .then(
+                        if (television) {
+                            Modifier.onPreviewKeyEvent { event ->
+                                when (event.key) {
+                                    Key.DirectionLeft, Key.NumPadDirectionLeft, Key.MediaRewind -> {
+                                        if (event.type == KeyEventType.KeyDown) onDirectionalSeek?.invoke(false)
+                                        true
+                                    }
+                                    Key.DirectionRight, Key.NumPadDirectionRight, Key.MediaFastForward -> {
+                                        if (event.type == KeyEventType.KeyDown) onDirectionalSeek?.invoke(true)
+                                        true
+                                    }
+                                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
+                                        event.type == KeyEventType.KeyDown && hasPendingSeek() -> {
+                                            consumedCenterCommit = true
+                                            onCommitSeek()
+                                            true
+                                        }
+                                        event.type == KeyEventType.KeyUp && consumedCenterCommit -> {
+                                            consumedCenterCommit = false
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                    else -> false
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 displayMode = SHOW_REPLAY_ON_ENDED or SHOW_RETRY_ON_ERROR,
                 painter = {
                     painterResource(
@@ -928,25 +1051,27 @@ internal fun PlayerCenterControls(
                 colors = IconButtonDefaults.filledIconButtonColors(),
                 onClick = {
                     onInteraction()
-                    onPlayPause()
+                    onCommitSeek()
                     this.onClick()
                 }
             )
         },
         forward = {
-            SeekForwardButton(
-                player = player,
-                painter = { painterResource(R.drawable.ic_forward_10) },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                onClick = {
-                    onInteraction()
-                    if (onStepSeek != null) {
-                        onStepSeek(player?.seekForwardIncrement ?: BASE_SEEK_STEP_MS)
-                    } else {
-                        this.onClick()
+            if (!television) {
+                SeekForwardButton(
+                    player = player,
+                    painter = { painterResource(R.drawable.ic_forward_10) },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                    onClick = {
+                        onInteraction()
+                        if (onStepSeek != null) {
+                            onStepSeek(player?.seekForwardIncrement ?: BASE_SEEK_STEP_MS)
+                        } else {
+                            this.onClick()
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     )
 }
@@ -958,7 +1083,13 @@ internal fun PlayerBottomControls(
     insets: WindowInsets,
     onScrubStart: () -> Unit,
     onScrubEnd: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    television: Boolean = isTelevision(),
+    previewPositionMs: Long? = null,
+    onDirectionalSeek: (Boolean) -> Unit = {},
+    onCenterAction: () -> Unit = {},
+    onPointerPreview: (Long) -> Unit = {},
+    onPointerCommit: (Long) -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     val bottomScheme = remember(scheme) { scheme.copy(background = scheme.scrim) }
@@ -977,13 +1108,101 @@ internal fun PlayerBottomControls(
                     overflow = TextOverflow.Ellipsis
                 )
             },
+            left = {
+                if (previewPositionMs != null) {
+                    Text(
+                        text = Util.getStringForTime(previewPositionMs),
+                        modifier = Modifier.padding(end = SmallSpacing),
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(fontFeatureSettings = TABULAR_FIGURES)
+                    )
+                } else {
+                    PositionText(player, Modifier.padding(end = SmallSpacing))
+                }
+            },
             progressSlider = {
-                ProgressSlider(
-                    player = player,
-                    onValueChange = { onScrubStart() },
-                    onValueChangeFinished = onScrubEnd
-                )
+                if (television) {
+                    TvProgressSlider(
+                        player = player,
+                        previewPositionMs = previewPositionMs,
+                        onDirectionalSeek = onDirectionalSeek,
+                        onCenterAction = onCenterAction,
+                        onPointerPreview = onPointerPreview,
+                        onPointerCommit = onPointerCommit
+                    )
+                } else {
+                    ProgressSlider(
+                        player = player,
+                        onValueChange = { onScrubStart() },
+                        onValueChangeFinished = onScrubEnd
+                    )
+                }
             }
+        )
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TvProgressSlider(
+    player: Player?,
+    previewPositionMs: Long?,
+    onDirectionalSeek: (Boolean) -> Unit,
+    onCenterAction: () -> Unit,
+    onPointerPreview: (Long) -> Unit,
+    onPointerCommit: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var sliderWidthPx by remember { mutableIntStateOf(0) }
+    var pointerDragging by remember { mutableStateOf(false) }
+    var pointerProgress by remember { mutableFloatStateOf(0f) }
+    ProgressIndicator(player, totalTickCount = sliderWidthPx) {
+        val displayProgress = when {
+            pointerDragging -> pointerProgress
+            previewPositionMs != null && durationMs > 0L -> (previewPositionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+            else -> currentPositionProgress
+        }
+        val sliderState = rememberSliderState(value = displayProgress)
+        sliderState.value = displayProgress
+        Slider(
+            state = sliderState,
+            onValueChange = { value ->
+                pointerDragging = true
+                pointerProgress = value
+                onPointerPreview(progressToPosition(value))
+            },
+            onValueChangeFinished = {
+                if (pointerDragging) {
+                    val target = progressToPosition(pointerProgress)
+                    pointerDragging = false
+                    onPointerCommit(target)
+                }
+            },
+            modifier = modifier
+                .onPreviewKeyEvent { event ->
+                    when (event.key) {
+                        Key.DirectionLeft, Key.NumPadDirectionLeft, Key.MediaRewind -> {
+                            if (event.type == KeyEventType.KeyDown) onDirectionalSeek(false)
+                            true
+                        }
+                        Key.DirectionRight, Key.NumPadDirectionRight, Key.MediaFastForward -> {
+                            if (event.type == KeyEventType.KeyDown) onDirectionalSeek(true)
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            if (event.type == KeyEventType.KeyDown) onCenterAction()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    sliderWidthPx = minOf(placeable.width, constraints.maxWidth)
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                },
+            enabled = changingProgressEnabled
         )
     }
 }

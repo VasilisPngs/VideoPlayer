@@ -224,6 +224,53 @@ class AccessibilityTest {
     }
 
     @Test
+    fun playerControlsSeeking() {
+        compose.setContent {
+            val player = remember { PreviewPlayer() }
+            val playFocus = remember { FocusRequester() }
+            VideoPlayerTheme(darkTheme = true) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.scrim,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PlayerTopControls(
+                            player = player,
+                            insets = WindowInsets.safeDrawing,
+                            audioEnabled = true,
+                            subtitlesEnabled = true,
+                            onExit = {},
+                            onAudio = {},
+                            onSubtitles = {},
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                        PlayerCenterControls(
+                            player = player,
+                            insets = WindowInsets.safeDrawing,
+                            playFocus = playFocus,
+                            onInteraction = {},
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                        PlayerBottomControls(
+                            player = player,
+                            title = "Movie.mkv",
+                            insets = WindowInsets.safeDrawing,
+                            onScrubStart = {},
+                            onScrubEnd = {},
+                            previewPositionMs = POSITION + 30_000L,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("30:30").assertIsDisplayed()
+        compose.onRoot().tryPerformAccessibilityChecks()
+        screenshot("player_controls_seeking_dark")
+    }
+
+    @Test
     fun playbackError() {
         show {
             Surface {
