@@ -1,6 +1,8 @@
 package com.vasilispngs.videoplayer.player
 
+import android.graphics.SurfaceTexture
 import android.hardware.display.DisplayManager
+import android.view.Surface
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -9,9 +11,13 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class DisplayModesTest {
     @Test
     fun `switches a 60 Hz television to the exact rate of a film`() {
@@ -171,6 +177,84 @@ class DisplayModesTest {
         job.join()
 
         assertEquals(listOf("show 0", "switch 0", "hide 500"), events)
+    }
+
+    @Test
+    fun `applies exact video frame rate with fixed source and always strategy when active`() {
+        val calls = mutableListOf<Triple<Float, Int, Int>>()
+        val surface = Surface(SurfaceTexture(0))
+        try {
+            val controller = SurfaceFrameRateController(
+                applyFrameRate = { _, rate, compatibility, strategy -> calls += Triple(rate, compatibility, strategy) },
+                isSurfaceValid = { true }
+            )
+            controller.setFrameRate(23.976025f)
+            controller.setActive(true)
+            assertTrue(calls.isEmpty())
+
+            controller.attachSurface(surface)
+            controller.setFrameRate(23.976025f)
+            assertEquals(
+                listOf(
+                    Triple(
+                        23.976025f,
+                        Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                        Surface.CHANGE_FRAME_RATE_ALWAYS
+                    )
+                ),
+                calls
+            )
+
+            controller.setActive(false)
+            controller.setActive(false)
+            assertEquals(
+                listOf(
+                    Triple(
+                        23.976025f,
+                        Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                        Surface.CHANGE_FRAME_RATE_ALWAYS
+                    ),
+                    Triple(
+                        0f,
+                        Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                        Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                    )
+                ),
+                calls
+            )
+
+            controller.setActive(true)
+            assertEquals(3, calls.size)
+            assertEquals(
+                Triple(
+                    23.976025f,
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    Surface.CHANGE_FRAME_RATE_ALWAYS
+                ),
+                calls.last()
+            )
+        } finally {
+            surface.release()
+        }
+    }
+
+    @Test
+    fun `skips setFrameRate on invalid surfaces and avoids clearing before applying`() {
+        val calls = mutableListOf<Float>()
+        val surface = Surface(SurfaceTexture(0))
+        try {
+            val controller = SurfaceFrameRateController(
+                applyFrameRate = { _, rate, _, _ -> calls += rate },
+                isSurfaceValid = { false }
+            )
+            controller.attachSurface(surface)
+            controller.setFrameRate(24f)
+            controller.setActive(true)
+            controller.setActive(false)
+            assertTrue(calls.isEmpty())
+        } finally {
+            surface.release()
+        }
     }
 
     private fun refreshRateFor(current: Float, available: List<Float>, frameRate: Float): Float? =

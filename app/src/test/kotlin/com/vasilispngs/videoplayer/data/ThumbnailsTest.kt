@@ -45,7 +45,7 @@ class ThumbnailsTest {
     fun `deletes legacy zero-byte cache files and re-extracts`() = runTest {
         val cache = temp.newFolder("frames-legacy")
         val video = temp.newFile("legacy.mkv").apply { writeBytes(byteArrayOf(4, 5, 6)) }
-        val key = java.util.UUID.nameUUIDFromBytes("${video.path}|${video.length()}|${video.lastModified()}|$size".encodeToByteArray()).toString()
+        val key = thumbnailDiskKey(video, size)
         val zeroFile = File(cache, key).apply { createNewFile() }
         assertEquals(0L, zeroFile.length())
 
@@ -90,9 +90,9 @@ class ThumbnailsTest {
         clock += 5_000L
         assertNotNull(thumbnails.load(Uri.fromFile(v3), size))
 
-        val key1 = java.util.UUID.nameUUIDFromBytes("${v1.path}|${v1.length()}|${v1.lastModified()}|$size".encodeToByteArray()).toString()
-        val key2 = java.util.UUID.nameUUIDFromBytes("${v2.path}|${v2.length()}|${v2.lastModified()}|$size".encodeToByteArray()).toString()
-        val key3 = java.util.UUID.nameUUIDFromBytes("${v3.path}|${v3.length()}|${v3.lastModified()}|$size".encodeToByteArray()).toString()
+        val key1 = thumbnailDiskKey(v1, size)
+        val key2 = thumbnailDiskKey(v2, size)
+        val key3 = thumbnailDiskKey(v3, size)
         val remainingNames = cache.listFiles().orEmpty().map(File::getName).toSet()
         assertEquals(setOf(key1, key3), remainingNames)
         assertTrue(key2 !in remainingNames)

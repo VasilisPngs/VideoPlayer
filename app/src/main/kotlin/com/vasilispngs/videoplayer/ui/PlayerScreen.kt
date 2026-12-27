@@ -129,6 +129,8 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.fileName
+import com.vasilispngs.videoplayer.player.SurfaceFrameRateController
+import com.vasilispngs.videoplayer.player.SurfaceInterceptingPlayer
 import com.vasilispngs.videoplayer.player.audio
 import com.vasilispngs.videoplayer.player.buildPlayer
 import com.vasilispngs.videoplayer.player.detectFrameRate
@@ -181,6 +183,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     val displayManager = remember(context) { context.getSystemService(DisplayManager::class.java) }
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<Player?>(null) }
+    var surfaceFrameRate by remember { mutableStateOf<SurfaceFrameRateController?>(null) }
+    var starting by remember { mutableStateOf(false) }
     var frameRateNotice by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     var pausedOnResume by remember { mutableStateOf(false) }
     var attempt by remember(viewModel) { mutableIntStateOf(0) }
@@ -200,18 +204,26 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     LifecycleStartEffect(viewModel, attempt) {
         if (attempt > 0) viewModel.prepareRetry()
         val exo = buildPlayer(context, viewModel.delay)
+        val frameRateController = SurfaceFrameRateController().apply { setActive(true) }
         val session = MediaSession.Builder(context, exo).setId(viewModel.uri.toString()).build()
         pausedOnResume = false
+        starting = true
+        surfaceFrameRate = frameRateController
         player = exo
         val start = scope.launch {
-            val result = viewModel.start(exo) { frameRate ->
-                window?.matchFrameRate(displayManager, frameRate) { frameRateNotice = it }
+            val result = try {
+                viewModel.start(exo) { frameRate ->
+                    window?.matchFrameRate(displayManager, frameRate, frameRateController) { frameRateNotice = it }
+                        ?: frameRateController.setFrameRate(frameRate)
+                }
+            } finally {
+                starting = false
             }
             pausedOnResume = result.pausedOnResume
             if (result.detectFrameRate) {
                 val measured = exo.detectFrameRate()
                 var resumeAfterSwitch = false
-                window?.matchFrameRate(displayManager, measured) { notice ->
+                window?.matchFrameRate(displayManager, measured, frameRateController) { notice ->
                     if (notice != null) {
                         resumeAfterSwitch = exo.playWhenReady
                         if (!exo.isReleased) exo.playWhenReady = false
@@ -220,7 +232,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                         if (!exo.isReleased) exo.playWhenReady = true
                     }
                     frameRateNotice = notice
-                }
+                } ?: frameRateController.setFrameRate(measured)
             }
         }
         val checkpoint = scope.launch {
@@ -232,12 +244,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         onStopOrDispose {
             start.cancel()
             checkpoint.cancel()
+            starting = false
             frameRateNotice = null
+            frameRateController.release()
             viewModel.stop(exo)
             viewModel.delay.onChanged = null
             session.release()
             exo.release()
             pausedOnResume = false
+            surfaceFrameRate = null
             player = null
         }
     }
@@ -265,7 +280,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                     onStop = { viewModel.stop(it) },
                     onRetry = onRetry,
                     onExit = onExit,
-                    onNext = onNext
+                    onNext = onNext,
+                    surfaceFrameRate = surfaceFrameRate,
+                    starting = starting
                 )
             } ?: failure?.let {
                 PlaybackError(code = it, insets = insets, onRetry = onRetry, onBack = onExit)
@@ -301,10 +318,15 @@ internal fun PlayerContent(
     onExit: () -> Unit,
     onNext: (Uri) -> Unit,
     television: Boolean = isTelevision(),
-    stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS
+    stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS,
+    surfaceFrameRate: SurfaceFrameRateController? = null,
+    starting: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val exoPlayer = player as? ExoPlayer
+    val mediaPlayer = remember(player, surfaceFrameRate) {
+        if (surfaceFrameRate != null) SurfaceInterceptingPlayer(player, surfaceFrameRate) else player
+    }
     val playPause = rememberPlayPauseButtonState(player)
     val error = rememberErrorState(player).error
     val playbackError = failure ?: error?.let { ErrorCode.Named(it.errorCodeName) }
@@ -453,6 +475,10 @@ internal fun PlayerContent(
         }
     }
 
+    LaunchedEffect(surfaceFrameRate, starting, switching, playing, playbackError != null, next != null) {
+        surfaceFrameRate?.setActive(starting || switching || (playing && playbackError == null && next == null))
+    }
+
     LaunchedEffect(switching) { if (!switching) root.requestFocus() }
 
     LaunchedEffect(pausedOnResume) {
@@ -561,7 +587,7 @@ internal fun PlayerContent(
             }
     ) {
         MediaPlayer(
-            player = player,
+            player = mediaPlayer,
             modifier = Modifier.fillMaxSize(),
             surfaceType = SURFACE_TYPE_SURFACE_VIEW,
             subtitles = {

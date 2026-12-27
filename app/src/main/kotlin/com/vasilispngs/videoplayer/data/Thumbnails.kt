@@ -9,7 +9,6 @@ import android.net.Uri
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.net.toFile
 import kotlinx.coroutines.Dispatchers
@@ -21,10 +20,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
-private const val MEMORY_BYTES = 8 shl 20
+private const val MEMORY_BYTES = 16 shl 20
 private const val DISK_BYTES = 64L shl 20
-private const val RGB565_BYTES_PER_PIXEL = 2
-private const val ARGB8888_BYTES_PER_PIXEL = 4
+private const val BYTES_PER_PIXEL = 4
 private const val QUALITY = 90
 private const val PARTIAL_SUFFIX = ".partial"
 
@@ -38,10 +36,8 @@ class Thumbnails internal constructor(
     constructor(context: Context) : this(File(context.cacheDir, "frames"))
 
     private val memory = object : LruCache<String, ImageBitmap>(MEMORY_BYTES) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int {
-            val bytesPerPixel = if (value.config == ImageBitmapConfig.Rgb565) RGB565_BYTES_PER_PIXEL else ARGB8888_BYTES_PER_PIXEL
-            return (value.width * value.height * bytesPerPixel).coerceAtLeast(1)
-        }
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * BYTES_PER_PIXEL).coerceAtLeast(1)
     }
     private val failed = ConcurrentHashMap.newKeySet<String>()
     private val frames = Dispatchers.IO.limitedParallelism(1)
@@ -54,7 +50,7 @@ class Thumbnails internal constructor(
 
     suspend fun load(video: Uri, size: Size): ImageBitmap? = withContext(Dispatchers.IO) {
         val file = video.toFile().takeIf(File::isFile) ?: return@withContext null
-        val diskKey = UUID.nameUUIDFromBytes("${file.path}|${file.length()}|${file.lastModified()}|$size".encodeToByteArray()).toString()
+        val diskKey = thumbnailDiskKey(file, size)
         if (diskKey in failed) return@withContext null
         val stored = File(folder, diskKey)
         val bitmap = read(stored) ?: withContext(frames) {
@@ -123,6 +119,9 @@ class Thumbnails internal constructor(
     private fun memoryKey(video: Uri, size: Size) = "$video|$size"
 }
 
+internal fun thumbnailDiskKey(file: File, size: Size): String =
+    UUID.nameUUIDFromBytes("${file.path}|${file.length()}|${file.lastModified()}|$size|argb8888".encodeToByteArray()).toString()
+
 private fun decodeStored(stored: File): Bitmap? = try {
     ImageDecoder.decodeBitmap(ImageDecoder.createSource(stored))
 } catch (_: IOException) {
@@ -138,7 +137,7 @@ private fun extractFrame(video: File, size: Size): Bitmap? = try {
         if (width <= 0 || height <= 0) return null
         val scale = maxOf(size.width.toFloat() / width, size.height.toFloat() / height)
         val middle = (retriever.number(MediaMetadataRetriever.METADATA_KEY_DURATION).milliseconds / 2).inWholeMicroseconds
-        val params = BitmapParams().apply { preferredConfig = Bitmap.Config.RGB_565 }
+        val params = BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
         if (scale >= 1f) {
             retriever.getFrameAtTime(middle, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, params)
         } else {
