@@ -53,9 +53,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.text.SubtitleStyle
@@ -78,6 +83,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import kotlin.math.abs
 
 class PlayerBehaviorTest {
     @get:Rule
@@ -100,7 +106,13 @@ class PlayerBehaviorTest {
         compose.onNodeWithText("31:00").assertIsDisplayed()
         compose.onNodeWithContentDescription("Skip back", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Skip forward", substring = true).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        val pause = compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val pauseBounds = pause.fetchSemanticsNode().boundsInRoot
+        val sliderBounds = slider.fetchSemanticsNode().boundsInRoot
+        assertTrue(abs(pauseBounds.center.y - sliderBounds.center.y) < pauseBounds.height)
+        assertTrue(pauseBounds.top > rootBounds.center.y)
         assertTrue(player.seeks.isEmpty())
 
         compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
@@ -112,13 +124,41 @@ class PlayerBehaviorTest {
 
     @Test
     fun tvProgressBarUsesFixedStepsInsteadOfPercentJumps() {
-        val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS)
+        val subtitleTracks = Tracks(
+            listOf(
+                Tracks.Group(
+                    TrackGroup(Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage("en").build()),
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(false)
+                )
+            )
+        )
+        val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS, tracks = subtitleTracks)
         setPlayerContent(player, television = true, keyboardMode = true, stepSeekSettleMs = MANUAL_COMMIT_SETTLE_MS)
         compose.waitForIdle()
 
         compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        val pause = compose.onNodeWithContentDescription("Pause").assertIsFocused()
+
+        pause.performKeyInput { pressKey(Key.DirectionRight) }
+        compose.waitForIdle()
+        compose.onNodeWithText("30:10").assertIsDisplayed()
+        assertTrue(player.seeks.isEmpty())
+
+        pause.performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(listOf(POSITION_MS + 10_000L), player.seeks)
+        assertTrue(player.playing)
+
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Back").assertIsFocused()
+
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Subtitles").assertIsFocused()
 
         compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
         compose.waitForIdle()
@@ -127,12 +167,12 @@ class PlayerBehaviorTest {
 
         slider.performKeyInput { pressKey(Key.DirectionRight) }
         compose.waitForIdle()
-        compose.onNodeWithText("30:10").assertIsDisplayed()
-        assertTrue(player.seeks.isEmpty())
+        compose.onNodeWithText("30:20").assertIsDisplayed()
+        assertEquals(listOf(POSITION_MS + 10_000L), player.seeks)
 
         slider.performKeyInput { pressKey(Key.DirectionCenter) }
         compose.waitForIdle()
-        assertEquals(listOf(POSITION_MS + 10_000L), player.seeks)
+        assertEquals(listOf(POSITION_MS + 10_000L, POSITION_MS + 20_000L), player.seeks)
         assertTrue(player.playing)
     }
 
@@ -190,7 +230,13 @@ class PlayerBehaviorTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("30:10").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        val pause = compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val pauseBounds = pause.fetchSemanticsNode().boundsInRoot
+        val sliderBounds = slider.fetchSemanticsNode().boundsInRoot
+        assertTrue(abs(pauseBounds.center.y - rootBounds.center.y) < pauseBounds.height)
+        assertTrue(pauseBounds.bottom < sliderBounds.top)
         compose.onNodeWithContentDescription("Skip back", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Skip forward", substring = true).assertDoesNotExist()
         assertTrue(player.seeks.isEmpty())
@@ -520,7 +566,8 @@ class PlayerBehaviorTest {
     private class RecordingPlayer(
         private var positionMs: Long,
         private val durationMs: Long,
-        private val cues: List<Cue> = emptyList()
+        private val cues: List<Cue> = emptyList(),
+        private val tracks: Tracks = Tracks.EMPTY
     ) : SimpleBasePlayer(Looper.getMainLooper()) {
         var playing = true
             private set
@@ -534,6 +581,7 @@ class PlayerBehaviorTest {
                         Player.COMMAND_PLAY_PAUSE,
                         Player.COMMAND_GET_TIMELINE,
                         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                        Player.COMMAND_GET_TRACKS,
                         Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
                         Player.COMMAND_GET_TEXT
                     )
@@ -549,6 +597,7 @@ class PlayerBehaviorTest {
                     MediaItemData.Builder("recording")
                         .setDurationUs(durationMs * 1_000L)
                         .setIsSeekable(true)
+                        .setTracks(tracks)
                         .build()
                 )
             )

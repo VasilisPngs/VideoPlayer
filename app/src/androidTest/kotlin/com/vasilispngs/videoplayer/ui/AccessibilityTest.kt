@@ -257,6 +257,7 @@ class AccessibilityTest {
             val player = remember { PreviewPlayer() }
             val playFocus = remember { FocusRequester() }
             val insets = overlayInsets()
+            val television = isTelevision()
             VideoPlayerTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -274,21 +275,25 @@ class AccessibilityTest {
                             onSubtitles = {},
                             modifier = Modifier.align(Alignment.TopCenter)
                         )
-                        PlayerCenterControls(
-                            player = player,
-                            insets = insets,
-                            playFocus = playFocus,
-                            onInteraction = {},
-                            modifier = Modifier.align(Alignment.Center)
-                        )
+                        if (!television) {
+                            PlayerCenterControls(
+                                player = player,
+                                insets = insets,
+                                playFocus = playFocus,
+                                onInteraction = {},
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
                         PlayerBottomControls(
                             player = player,
                             title = "Movie.mkv",
                             insets = insets,
                             onScrubStart = {},
                             onScrubEnd = {},
-                            previewPositionMs = previewPositionMs,
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            playFocus = playFocus,
+                            television = television,
+                            previewPositionMs = previewPositionMs
                         )
                     }
                 }

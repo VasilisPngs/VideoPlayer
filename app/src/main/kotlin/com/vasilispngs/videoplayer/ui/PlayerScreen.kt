@@ -625,29 +625,55 @@ internal fun PlayerContent(
                     }
                 )
             },
-            centerControls = {
-                LaunchedEffect(focusControls) {
-                    if (focusControls) {
-                        playFocus.requestFocus()
-                        focusControls = false
+            centerControls = if (television) {
+                null
+            } else {
+                {
+                    LaunchedEffect(focusControls) {
+                        if (focusControls) {
+                            playFocus.requestFocus()
+                            focusControls = false
+                        }
                     }
+                    PlayerCenterControls(
+                        player = player,
+                        insets = insets,
+                        playFocus = playFocus,
+                        onInteraction = { interactions++ },
+                        onCommitSeek = commitStepSeek
+                    )
                 }
-                PlayerCenterControls(
-                    player = player,
-                    insets = insets,
-                    playFocus = playFocus,
-                    onInteraction = { interactions++ },
-                    television = television,
-                    hasPendingSeek = { pendingSeekTarget != null },
-                    onCommitSeek = commitStepSeek,
-                    onDirectionalSeek = directionalSeek
-                )
             },
             bottomControls = {
+                if (television) {
+                    LaunchedEffect(focusControls) {
+                        if (focusControls) {
+                            playFocus.requestFocus()
+                            focusControls = false
+                        }
+                    }
+                }
                 PlayerBottomControls(
                     player = player,
                     title = title,
                     insets = insets,
+                    onScrubStart = {
+                        scrubbing = true
+                        cancelStepSeek()
+                        if (exoPlayer != null && !exoPlayer.isReleased) {
+                            exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                        }
+                        interactions++
+                    },
+                    onScrubEnd = {
+                        scrubbing = false
+                        interactions++
+                    },
+                    modifier = Modifier.onGloballyPositioned { bottomControlsTop = it.positionInRoot().y },
+                    playFocus = playFocus,
+                    onInteraction = { interactions++ },
+                    hasPendingSeek = { pendingSeekTarget != null },
+                    onCommitSeek = commitStepSeek,
                     television = television,
                     previewPositionMs = pendingSeekTarget,
                     onDirectionalSeek = directionalSeek,
@@ -666,20 +692,7 @@ internal fun PlayerContent(
                         pendingSeekTarget = target
                         interactions++
                     },
-                    onPointerCommit = commitDirectPosition,
-                    onScrubStart = {
-                        scrubbing = true
-                        cancelStepSeek()
-                        if (exoPlayer != null && !exoPlayer.isReleased) {
-                            exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
-                        }
-                        interactions++
-                    },
-                    onScrubEnd = {
-                        scrubbing = false
-                        interactions++
-                    },
-                    modifier = Modifier.onGloballyPositioned { bottomControlsTop = it.positionInRoot().y }
+                    onPointerCommit = commitDirectPosition
                 )
             },
             errorOverlay = null
@@ -987,18 +1000,87 @@ internal fun PlayerTopControls(
 
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+private fun PlayerPlayPauseButton(
+    player: Player?,
+    playFocus: FocusRequester,
+    onInteraction: () -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+    hasPendingSeek: () -> Boolean = { false },
+    onCommitSeek: () -> Unit = {},
+    onDirectionalSeek: ((Boolean) -> Unit)? = null
+) {
+    var consumedCenterCommit by remember { mutableStateOf(false) }
+    PlayPauseButton(
+        player = player,
+        modifier = modifier
+            .then(if (compact) Modifier else Modifier.size(IconButtonDefaults.mediumContainerSize()))
+            .focusRequester(playFocus)
+            .then(
+                if (onDirectionalSeek != null) {
+                    Modifier.onPreviewKeyEvent { event ->
+                        when (event.key) {
+                            Key.DirectionLeft, Key.NumPadDirectionLeft, Key.MediaRewind -> {
+                                if (event.type == KeyEventType.KeyDown) onDirectionalSeek(false)
+                                true
+                            }
+                            Key.DirectionRight, Key.NumPadDirectionRight, Key.MediaFastForward -> {
+                                if (event.type == KeyEventType.KeyDown) onDirectionalSeek(true)
+                                true
+                            }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
+                                event.type == KeyEventType.KeyDown && hasPendingSeek() -> {
+                                    consumedCenterCommit = true
+                                    onCommitSeek()
+                                    true
+                                }
+                                event.type == KeyEventType.KeyDown -> {
+                                    consumedCenterCommit = false
+                                    false
+                                }
+                                event.type == KeyEventType.KeyUp && consumedCenterCommit -> {
+                                    consumedCenterCommit = false
+                                    true
+                                }
+                                else -> false
+                            }
+                            else -> false
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            ),
+        displayMode = SHOW_REPLAY_ON_ENDED or SHOW_RETRY_ON_ERROR,
+        painter = {
+            painterResource(
+                when {
+                    showReplay || showRetry -> R.drawable.ic_restart_alt
+                    showPlay -> R.drawable.ic_play
+                    else -> R.drawable.ic_pause
+                }
+            )
+        },
+        iconSize = if (compact) IconButtonDefaults.smallIconSize else IconButtonDefaults.mediumIconSize,
+        shape = if (compact) IconButtonDefaults.smallRoundShape else IconButtonDefaults.mediumRoundShape,
+        colors = IconButtonDefaults.filledIconButtonColors(),
+        onClick = {
+            onInteraction()
+            onCommitSeek()
+            this.onClick()
+        }
+    )
+}
+
+@Composable
 internal fun PlayerCenterControls(
     player: Player?,
     insets: WindowInsets,
     playFocus: FocusRequester,
     onInteraction: () -> Unit,
     modifier: Modifier = Modifier,
-    television: Boolean = isTelevision(),
-    hasPendingSeek: () -> Boolean = { false },
-    onCommitSeek: () -> Unit = {},
-    onDirectionalSeek: ((Boolean) -> Unit)? = null
+    onCommitSeek: () -> Unit = {}
 ) {
-    var consumedCenterCommit by remember { mutableStateOf(false) }
     PlayerDefaults.CenterControls(
         player = player,
         modifier = modifier
@@ -1007,64 +1089,12 @@ internal fun PlayerCenterControls(
         backSecondary = {},
         back = {},
         central = {
-            PlayPauseButton(
+            PlayerPlayPauseButton(
                 player = player,
-                modifier = Modifier
-                    .size(IconButtonDefaults.mediumContainerSize())
-                    .focusRequester(playFocus)
-                    .then(
-                        if (television) {
-                            Modifier.onPreviewKeyEvent { event ->
-                                when (event.key) {
-                                    Key.DirectionLeft, Key.NumPadDirectionLeft, Key.MediaRewind -> {
-                                        if (event.type == KeyEventType.KeyDown) onDirectionalSeek?.invoke(false)
-                                        true
-                                    }
-                                    Key.DirectionRight, Key.NumPadDirectionRight, Key.MediaFastForward -> {
-                                        if (event.type == KeyEventType.KeyDown) onDirectionalSeek?.invoke(true)
-                                        true
-                                    }
-                                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
-                                        event.type == KeyEventType.KeyDown && hasPendingSeek() -> {
-                                            consumedCenterCommit = true
-                                            onCommitSeek()
-                                            true
-                                        }
-                                        event.type == KeyEventType.KeyDown -> {
-                                            consumedCenterCommit = false
-                                            false
-                                        }
-                                        event.type == KeyEventType.KeyUp && consumedCenterCommit -> {
-                                            consumedCenterCommit = false
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                    else -> false
-                                }
-                            }
-                        } else {
-                            Modifier
-                        }
-                    ),
-                displayMode = SHOW_REPLAY_ON_ENDED or SHOW_RETRY_ON_ERROR,
-                painter = {
-                    painterResource(
-                        when {
-                            showReplay || showRetry -> R.drawable.ic_restart_alt
-                            showPlay -> R.drawable.ic_play
-                            else -> R.drawable.ic_pause
-                        }
-                    )
-                },
-                iconSize = IconButtonDefaults.mediumIconSize,
-                shape = IconButtonDefaults.mediumRoundShape,
-                colors = IconButtonDefaults.filledIconButtonColors(),
-                onClick = {
-                    onInteraction()
-                    onCommitSeek()
-                    this.onClick()
-                }
+                playFocus = playFocus,
+                onInteraction = onInteraction,
+                compact = false,
+                onCommitSeek = onCommitSeek
             )
         },
         forward = {},
@@ -1080,6 +1110,10 @@ internal fun PlayerBottomControls(
     onScrubStart: () -> Unit,
     onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    playFocus: FocusRequester = remember { FocusRequester() },
+    onInteraction: () -> Unit = {},
+    hasPendingSeek: () -> Boolean = { false },
+    onCommitSeek: () -> Unit = {},
     television: Boolean = isTelevision(),
     previewPositionMs: Long? = null,
     onDirectionalSeek: (Boolean) -> Unit = {},
@@ -1099,22 +1133,39 @@ internal fun PlayerBottomControls(
             above = {
                 Text(
                     text = title,
+                    modifier = Modifier.padding(bottom = SmallSpacing),
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             },
             left = {
-                if (previewPositionMs != null) {
-                    Text(
-                        text = Util.getStringForTime(previewPositionMs),
-                        modifier = Modifier.padding(end = SmallSpacing),
-                        maxLines = 1,
-                        softWrap = false,
-                        style = TextStyle(fontFeatureSettings = TABULAR_FIGURES)
-                    )
-                } else {
-                    PositionText(player, Modifier.padding(end = SmallSpacing))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                ) {
+                    if (television) {
+                        PlayerPlayPauseButton(
+                            player = player,
+                            playFocus = playFocus,
+                            onInteraction = onInteraction,
+                            compact = true,
+                            hasPendingSeek = hasPendingSeek,
+                            onCommitSeek = onCommitSeek,
+                            onDirectionalSeek = onDirectionalSeek
+                        )
+                    }
+                    if (previewPositionMs != null) {
+                        Text(
+                            text = Util.getStringForTime(previewPositionMs),
+                            modifier = Modifier.padding(end = SmallSpacing),
+                            maxLines = 1,
+                            softWrap = false,
+                            style = TextStyle(fontFeatureSettings = TABULAR_FIGURES)
+                        )
+                    } else {
+                        PositionText(player, Modifier.padding(end = SmallSpacing))
+                    }
                 }
             },
             progressSlider = {
