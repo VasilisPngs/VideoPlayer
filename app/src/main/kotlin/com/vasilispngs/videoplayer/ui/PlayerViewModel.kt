@@ -10,12 +10,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Library
 import com.vasilispngs.videoplayer.data.Playback
 import com.vasilispngs.videoplayer.data.PlaybackDao
-import com.vasilispngs.videoplayer.data.errorCode
 import com.vasilispngs.videoplayer.data.fileName
 import com.vasilispngs.videoplayer.data.parent
 import com.vasilispngs.videoplayer.player.SubtitleDelay
@@ -48,7 +46,7 @@ class PlayerViewModel(
     private val appScope: CoroutineScope
 ) : ViewModel() {
     private val delayMs = MutableStateFlow(0L)
-    private val failed = MutableStateFlow<ErrorCode?>(null)
+    private val failed = MutableStateFlow(false)
     private var memory: Playback? = null
     private var prepared = false
     private var autoplay = true
@@ -57,7 +55,7 @@ class PlayerViewModel(
 
     val subtitleDelayMs: StateFlow<Long> = delayMs.asStateFlow()
 
-    val failure: StateFlow<ErrorCode?> = failed.asStateFlow()
+    val failure: StateFlow<Boolean> = failed.asStateFlow()
 
     var next: Uri? = null
         private set
@@ -65,22 +63,22 @@ class PlayerViewModel(
     private var source = viewModelScope.async { load() }
 
     fun prepareRetry() {
-        failed.value = null
+        failed.value = false
         autoplay = true
         if (memory == null) source = viewModelScope.async { load() }
     }
 
     suspend fun start(player: Player, matchFrameRate: suspend (Float) -> Unit): StartResult {
-        if (memory == null && failed.value != null) {
-            failed.value = null
+        if (memory == null && failed.value) {
+            failed.value = false
             source = viewModelScope.async { load() }
         }
         val item = try {
             source.await()
         } catch (exception: CancellationException) {
             throw exception
-        } catch (exception: Exception) {
-            failed.value = exception.errorCode()
+        } catch (_: Exception) {
+            failed.value = true
             return StartResult(pausedOnResume = false, detectFrameRate = false)
         }
         val saved = checkNotNull(memory)

@@ -130,7 +130,6 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vasilispngs.videoplayer.R
-import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.fileName
 import com.vasilispngs.videoplayer.player.SurfaceFrameRateController
 import com.vasilispngs.videoplayer.player.SurfaceInterceptingPlayer
@@ -268,9 +267,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
             color = MaterialTheme.colorScheme.scrim,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
-            player?.let {
+            val currentPlayer = player
+            if (currentPlayer != null) {
                 PlayerContent(
-                    player = it,
+                    player = currentPlayer,
                     title = viewModel.uri.fileName,
                     subtitleDelay = subtitleDelay,
                     nextUri = { viewModel.next },
@@ -280,17 +280,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                     pausedOnResume = pausedOnResume,
                     onShiftSubtitles = viewModel::shiftSubtitles,
                     onResetSubtitles = viewModel::resetSubtitles,
-                    onSelectAudio = { group -> viewModel.selectAudio(it, group) },
-                    onSelectText = { group -> viewModel.selectText(it, group) },
-                    onStop = { viewModel.stop(it) },
+                    onSelectAudio = { group -> viewModel.selectAudio(currentPlayer, group) },
+                    onSelectText = { group -> viewModel.selectText(currentPlayer, group) },
+                    onStop = { viewModel.stop(currentPlayer) },
                     onRetry = onRetry,
                     onExit = onExit,
                     onNext = onNext,
                     surfaceFrameRate = surfaceFrameRate,
                     starting = starting
                 )
-            } ?: failure?.let {
-                PlaybackError(code = it, insets = insets, onRetry = onRetry, onBack = onExit)
+            } else if (failure) {
+                PlaybackError(insets = insets, onRetry = onRetry, onBack = onExit)
             }
         }
     }
@@ -311,7 +311,7 @@ internal fun PlayerContent(
     title: String,
     subtitleDelay: Long,
     nextUri: () -> Uri?,
-    failure: ErrorCode?,
+    failure: Boolean,
     frameRateNotice: CompletableDeferred<Unit>?,
     pausedOnResume: Boolean,
     onShiftSubtitles: (Boolean) -> Unit,
@@ -335,7 +335,7 @@ internal fun PlayerContent(
     }
     val playPause = rememberPlayPauseButtonState(player)
     val error = rememberErrorState(player).error
-    val playbackError = failure ?: error?.let { ErrorCode.Named(it.errorCodeName) }
+    val playbackError = failure || error != null
     val exit by rememberUpdatedState(onExit)
     val insets = overlayInsets()
     val inputModeManager = LocalInputModeManager.current
@@ -442,7 +442,7 @@ internal fun PlayerContent(
         scrubbing = false
     }
 
-    val hasError by rememberUpdatedState(playbackError != null)
+    val hasError by rememberUpdatedState(playbackError)
     val switching = frameRateNotice != null
     val isSwitching by rememberUpdatedState(isFrameRateSwitching)
     val isSyncing by rememberUpdatedState(syncing)
@@ -481,21 +481,21 @@ internal fun PlayerContent(
         }
     }
 
-    LaunchedEffect(surfaceFrameRate, starting, switching, playing, playbackError != null, next != null) {
-        surfaceFrameRate?.setActive(starting || switching || (playing && playbackError == null && next == null))
+    LaunchedEffect(surfaceFrameRate, starting, switching, playing, playbackError, next != null) {
+        surfaceFrameRate?.setActive(starting || switching || (playing && !playbackError && next == null))
     }
 
     LaunchedEffect(switching) { if (!switching) root.requestFocus() }
 
     LaunchedEffect(pausedOnResume) {
-        if (pausedOnResume && playbackError == null && next == null) {
+        if (pausedOnResume && !playbackError && next == null) {
             controls = true
             if (inputModeManager.inputMode == InputMode.Keyboard) focusControls = true
         }
     }
 
-    LaunchedEffect(playbackError != null, next != null) {
-        if (playbackError != null || next != null) {
+    LaunchedEffect(playbackError, next != null) {
+        if (playbackError || next != null) {
             cancelStepSeek()
             controls = false
             syncing = false
@@ -685,7 +685,7 @@ internal fun PlayerContent(
             errorOverlay = null
         )
         BufferingIndicator(
-            player = if (playbackError == null && !controls) player else null,
+            player = if (!playbackError && !controls) player else null,
             modifier = Modifier.align(Alignment.Center)
         ) {
             LoadingIndicator()
@@ -741,14 +741,12 @@ internal fun PlayerContent(
             }
         }
         CapturedAnimatedVisibility(
-            visible = playbackError != null,
+            visible = playbackError,
             modifier = Modifier.matchParentSize(),
             enter = fadeIn(fade),
             exit = fadeOut(fade)
         ) {
-            playbackError?.let {
-                PlaybackError(code = it, insets = insets, onRetry = onRetry, onBack = onExit)
-            }
+            PlaybackError(insets = insets, onRetry = onRetry, onBack = onExit)
         }
     }
 
@@ -907,7 +905,7 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () -> Unit, onBack: () -> Unit) {
+internal fun PlaybackError(insets: WindowInsets, onRetry: () -> Unit, onBack: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -919,7 +917,7 @@ internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () ->
             val scrollState = rememberScrollState()
             EmptyState(
                 symbol = R.drawable.ic_warning_large,
-                title = stringResource(R.string.playback_failed).withCode(code),
+                title = stringResource(R.string.playback_failed),
                 modifier = Modifier
                     .verticalScroll(scrollState, enabled = scrollState.canScrollForward || scrollState.canScrollBackward)
                     .heightIn(min = maxHeight)

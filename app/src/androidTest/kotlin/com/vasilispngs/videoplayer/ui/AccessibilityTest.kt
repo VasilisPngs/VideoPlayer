@@ -44,7 +44,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
-import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Playback
 import com.vasilispngs.videoplayer.data.ThemeMode
@@ -173,7 +172,7 @@ class AccessibilityTest {
 
     @Test
     fun failedFolder() {
-        showFolder(Listing.Failed(ErrorCode.Named("STATUS_ACCESS_DENIED")))
+        showFolder(Listing.Failed)
         compose.onNodeWithText(string(R.string.try_again)).assertIsDisplayed()
         checkLightAndDark("failed_folder")
     }
@@ -201,7 +200,6 @@ class AccessibilityTest {
         show {
             Surface {
                 PlaybackError(
-                    code = ErrorCode.Named("ERROR_CODE_IO_FILE_NOT_FOUND"),
                     insets = overlayInsets(),
                     onRetry = {},
                     onBack = {}

@@ -15,7 +15,8 @@
     <string name="sources">Sources</string>
     <string name="usb_empty">Connect a USB drive</string>
     <string name="all_files_access">All files access</string>
-    <string name="all_files_access_description">Needed for USB files. From a computer: %1$s</string>
+    <string name="all_files_access_description">Allow access to browse USB drives</string>
+    <string name="all_files_access_description_adb">Needed to browse USB drives. From a computer: %1$s</string>
     <string name="all_files_access_command" translatable="false">adb shell appops set --uid %1$s MANAGE_EXTERNAL_STORAGE allow</string>
     <string name="folder_empty">Folder is empty</string>
     <string name="folder_failed">Couldn\'t open folder</string>
@@ -49,8 +50,6 @@
         <item quantity="other">Starts in %1$d seconds</item>
     </plurals>
     <string name="refresh_rate_changing">Switching refresh rate…</string>
-    <string name="track_label" translatable="false">%1$s · %2$s</string>
+    <string name="track_label" translatable="false">%1$s • %2$s</string>
     <string name="playback_failed">Couldn\'t play video</string>
-    <string name="error_with_code">%1$s (%2$s)</string>
-    <string name="error_code_http" translatable="false">HTTP %1$d</string>
 </resources>

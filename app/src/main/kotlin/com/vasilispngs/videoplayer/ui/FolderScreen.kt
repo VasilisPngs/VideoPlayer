@@ -172,10 +172,10 @@ internal fun FolderContent(
             ) {
                 when (val current = listing) {
                     Listing.Loading -> Unit
-                    is Listing.Failed -> item(key = EMPTY, contentType = EMPTY) {
+                    Listing.Failed -> item(key = EMPTY, contentType = EMPTY) {
                         EmptyState(
                             symbol = R.drawable.ic_warning_large,
-                            title = stringResource(R.string.folder_failed).withCode(current.code),
+                            title = stringResource(R.string.folder_failed),
                             modifier = Modifier
                                 .heightIn(min = emptyMinHeight)
                                 .animateItem(fade, placement, fade)

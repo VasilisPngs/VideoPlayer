@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
-import android.content.res.Resources
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,7 +115,6 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.appContainer
-import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.SelfUpdate
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.player.resetDisplayMode
@@ -208,8 +206,8 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                 message = resources.getString(R.string.self_update_installing),
                 duration = SnackbarDuration.Indefinite
             )
-            is SelfUpdate.Failed -> snackbarHostState.showSnackbar(
-                message = resources.getString(R.string.self_update_failed).withCode(status.code, resources),
+            SelfUpdate.Failed -> snackbarHostState.showSnackbar(
+                message = resources.getString(R.string.self_update_failed),
                 actionLabel = resources.getString(R.string.try_again),
                 duration = SnackbarDuration.Indefinite
             )
@@ -618,20 +616,6 @@ private fun rememberCollapsibleScrollBehavior(
 internal fun listItemColors() = MaterialTheme.colorScheme.surfaceContainer.let { container ->
     ListItemDefaults.segmentedColors(containerColor = container, disabledContainerColor = container)
 }
-
-@Composable
-internal fun String.withCode(code: ErrorCode?): String = withCode(code, LocalResources.current)
-
-private fun String.withCode(code: ErrorCode?, resources: Resources): String = code?.let {
-    resources.getString(
-        R.string.error_with_code,
-        this,
-        when (it) {
-            is ErrorCode.Http -> resources.getString(R.string.error_code_http, it.status)
-            is ErrorCode.Named -> it.name
-        }
-    )
-} ?: this
 
 private fun askForNotifications(context: Context, activity: Activity?): Boolean =
     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&

@@ -4,10 +4,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vasilispngs.videoplayer.data.Entry
-import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.Library
 import com.vasilispngs.videoplayer.data.Playback
-import com.vasilispngs.videoplayer.data.errorCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +17,7 @@ import kotlinx.coroutines.launch
 sealed interface Listing {
     data object Loading : Listing
     data class Loaded(val entries: List<Entry>) : Listing
-    data class Failed(val code: ErrorCode) : Listing
+    data object Failed : Listing
 }
 
 class FolderViewModel(
@@ -48,8 +46,8 @@ class FolderViewModel(
             Listing.Loaded(library.list(folder))
         } catch (exception: CancellationException) {
             throw exception
-        } catch (exception: Exception) {
-            Listing.Failed(exception.errorCode())
+        } catch (_: Exception) {
+            Listing.Failed
         }
     }
 }

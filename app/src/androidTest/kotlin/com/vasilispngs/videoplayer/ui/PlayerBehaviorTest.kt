@@ -497,7 +497,7 @@ class PlayerBehaviorTest {
                         title = "Movie.mkv",
                         subtitleDelay = 0L,
                         nextUri = { null },
-                        failure = null,
+                        failure = false,
                         frameRateNotice = null,
                         pausedOnResume = false,
                         onShiftSubtitles = {},

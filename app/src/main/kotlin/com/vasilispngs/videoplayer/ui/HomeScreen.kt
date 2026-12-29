@@ -413,10 +413,14 @@ private fun AllFilesItem(count: Int, onClick: (() -> Unit)?, modifier: Modifier 
     }
     val supporting = @Composable {
         Text(
-            text = stringResource(
-                R.string.all_files_access_description,
-                stringResource(R.string.all_files_access_command, LocalContext.current.packageName)
-            )
+            text = if (onClick != null) {
+                stringResource(R.string.all_files_access_description)
+            } else {
+                stringResource(
+                    R.string.all_files_access_description_adb,
+                    stringResource(R.string.all_files_access_command, LocalContext.current.packageName)
+                )
+            }
         )
     }
     val title = @Composable { Text(text = stringResource(R.string.all_files_access)) }
