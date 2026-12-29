@@ -222,8 +222,13 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
         }
     }
     val goBack: () -> Unit = {
-        returnedUri = (backStack.lastOrNull() as? Screen.Player)?.uri
-        backStack.removeLastOrNull()
+        if (backStack.size > 1) {
+            returnedUri = (backStack.lastOrNull() as? Screen.Player)?.uri
+            val _ = backStack.removeLastOrNull()
+        }
+    }
+    val pop: (Screen) -> Unit = { screen ->
+        if (backStack.lastOrNull() == screen) goBack()
     }
     val consumeReturnedUri: () -> Unit = { returnedUri = null }
     val density = LocalDensity.current
@@ -263,7 +268,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                 SettingsScreen(
                     viewModel = viewModel,
                     themeMode = themeMode,
-                    onBack = goBack,
+                    onBack = { pop(Screen.Settings) },
                     snackbarHost = {
                         if (current == Screen.Settings) {
                             SnackbarHost(hostState = snackbarHostState)
@@ -278,7 +283,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     viewModel = folder,
                     thumbnails = container.thumbnails,
                     onOpen = open,
-                    onBack = goBack,
+                    onBack = { pop(key) },
                     returnedUri = returnedUri,
                     onReturnedUriConsumed = consumeReturnedUri,
                     snackbarFocus = snackbarFocus,
@@ -296,7 +301,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                 }
                 PlayerScreen(
                     viewModel = player,
-                    onExit = goBack,
+                    onExit = { pop(key) },
                     onNext = { next ->
                         if (backStack.lastOrNull() is Screen.Player) {
                             backStack[backStack.lastIndex] = Screen.Player(next.toString())

@@ -150,7 +150,7 @@ private fun extractFrame(video: File, size: Size): Bitmap? = try {
             )
         }
     }
-} catch (_: RuntimeException) {
+} catch (_: Exception) {
     null
 }
 
