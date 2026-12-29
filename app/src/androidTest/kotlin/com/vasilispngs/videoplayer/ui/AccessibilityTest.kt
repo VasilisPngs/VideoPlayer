@@ -180,7 +180,7 @@ class AccessibilityTest {
 
     @Test
     fun playerControls() {
-        setDark(true)
+        applyTheme(true)
         showPlayerControls()
         compose.onNodeWithText("Movie.mkv").assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
@@ -189,7 +189,7 @@ class AccessibilityTest {
 
     @Test
     fun playerControlsSeeking() {
-        setDark(true)
+        applyTheme(true)
         showPlayerControls(previewPositionMs = POSITION + 30_000L)
         compose.onNodeWithText("30:30").assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
@@ -305,20 +305,20 @@ class AccessibilityTest {
     }
 
     private fun checkLightAndDark(name: String) {
-        setDark(false)
+        applyTheme(false)
         compose.onRoot().tryPerformAccessibilityChecks()
         screenshot("${name}_light")
-        setDark(true)
+        applyTheme(true)
         compose.onRoot().tryPerformAccessibilityChecks()
         screenshot("${name}_dark")
     }
 
-    private fun setDark(enabled: Boolean) {
-        dark = enabled
+    private fun applyTheme(darkTheme: Boolean) {
+        dark = darkTheme
         compose.runOnUiThread {
             WindowCompat.getInsetsController(compose.activity.window, compose.activity.window.decorView).run {
-                isAppearanceLightStatusBars = !enabled
-                isAppearanceLightNavigationBars = !enabled
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
