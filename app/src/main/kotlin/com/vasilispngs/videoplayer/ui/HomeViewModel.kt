@@ -69,6 +69,8 @@ class HomeViewModel(
 
     fun updateConfirmationShown(intent: Intent) = selfUpdater.confirmationShown(intent)
 
+    fun updateConfirmationFailed(intent: Intent) = selfUpdater.confirmationFailed(intent)
+
     companion object {
         val Factory = viewModelFactory {
             initializer {

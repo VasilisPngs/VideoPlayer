@@ -144,6 +144,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -208,7 +209,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         if (attempt > 0) viewModel.prepareRetry()
         val exo = buildPlayer(context, viewModel.delay)
         val frameRateController = SurfaceFrameRateController().apply { setActive(true) }
-        val session = MediaSession.Builder(context, exo).setId(viewModel.uri.toString()).build()
+        val session = MediaSession.Builder(context, exo).setId(UUID.randomUUID().toString()).build()
         pausedOnResume = false
         starting = true
         surfaceFrameRate = frameRateController
@@ -227,6 +228,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                 val measured = exo.detectFrameRate()
                 var resumeAfterSwitch = false
                 window?.matchFrameRate(displayManager, measured, frameRateController) { notice ->
+                    frameRateNotice = notice
                     if (notice != null) {
                         resumeAfterSwitch = exo.playWhenReady
                         if (!exo.isReleased) exo.playWhenReady = false
@@ -234,7 +236,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                         resumeAfterSwitch = false
                         if (!exo.isReleased) exo.playWhenReady = true
                     }
-                    frameRateNotice = notice
                 } ?: frameRateController.setFrameRate(measured)
             }
         }
@@ -275,6 +276,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                     nextUri = { viewModel.next },
                     failure = failure,
                     frameRateNotice = frameRateNotice,
+                    isFrameRateSwitching = { frameRateNotice != null },
                     pausedOnResume = pausedOnResume,
                     onShiftSubtitles = viewModel::shiftSubtitles,
                     onResetSubtitles = viewModel::resetSubtitles,
@@ -323,7 +325,8 @@ internal fun PlayerContent(
     television: Boolean = isTelevision(),
     stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS,
     surfaceFrameRate: SurfaceFrameRateController? = null,
-    starting: Boolean = false
+    starting: Boolean = false,
+    isFrameRateSwitching: () -> Boolean = { frameRateNotice != null }
 ) {
     val scope = rememberCoroutineScope()
     val exoPlayer = player as? ExoPlayer
@@ -441,7 +444,7 @@ internal fun PlayerContent(
 
     val hasError by rememberUpdatedState(playbackError != null)
     val switching = frameRateNotice != null
-    val isSwitching by rememberUpdatedState(switching)
+    val isSwitching by rememberUpdatedState(isFrameRateSwitching)
     val isSyncing by rememberUpdatedState(syncing)
     val hasNext by rememberUpdatedState(next != null)
     val controlsVisible by rememberUpdatedState(controls)
@@ -456,7 +459,7 @@ internal fun PlayerContent(
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !isSwitching && !hasError && !hasNext && !isSyncing) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !isSwitching() && !hasError && !hasNext && !isSyncing) {
                     controls = true
                     interactions++
                 }
@@ -532,7 +535,7 @@ internal fun PlayerContent(
                         null
                     } else {
                         { offset ->
-                            if (!hasError && !hasNext && !isSyncing && !isSwitching) {
+                            if (!hasError && !hasNext && !isSyncing && !isSwitching()) {
                                 val forward = offset.x >= size.width / 2f
                                 val delta = if (forward) player.seekForwardIncrement else -player.seekBackIncrement
                                 currentStepSeek(delta)
@@ -1031,6 +1034,10 @@ internal fun PlayerCenterControls(
                                             consumedCenterCommit = true
                                             onCommitSeek()
                                             true
+                                        }
+                                        event.type == KeyEventType.KeyDown -> {
+                                            consumedCenterCommit = false
+                                            false
                                         }
                                         event.type == KeyEventType.KeyUp && consumedCenterCommit -> {
                                             consumedCenterCommit = false

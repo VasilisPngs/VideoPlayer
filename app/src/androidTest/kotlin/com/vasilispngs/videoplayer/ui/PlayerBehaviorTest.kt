@@ -155,6 +155,29 @@ class PlayerBehaviorTest {
     }
 
     @Test
+    fun frameRateSwitchPauseDoesNotShowControlsOverNotice() {
+        val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS)
+        var switching by mutableStateOf(false)
+        setPlayerContent(
+            player = player,
+            television = true,
+            keyboardMode = true,
+            isFrameRateSwitching = { switching }
+        )
+        compose.waitForIdle()
+
+        compose.runOnUiThread {
+            switching = true
+            player.playWhenReady = false
+        }
+        compose.waitForIdle()
+
+        assertFalse(player.playing)
+        compose.onNodeWithContentDescription("Play").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause").assertDoesNotExist()
+    }
+
+    @Test
     fun phoneModeHidesStepButtonsAndSeeksWithEdgeDoubleTap() {
         val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS)
         setPlayerContent(player, television = false, keyboardMode = false)
@@ -415,7 +438,8 @@ class PlayerBehaviorTest {
         television: Boolean,
         keyboardMode: Boolean,
         stepSeekSettleMs: Long = STEP_SEEK_SETTLE_MS,
-        modifier: Modifier = Modifier.fillMaxSize()
+        modifier: Modifier = Modifier.fillMaxSize(),
+        isFrameRateSwitching: () -> Boolean = { false }
     ) {
         compose.setContent {
             if (keyboardMode) {
@@ -447,7 +471,8 @@ class PlayerBehaviorTest {
                         onExit = {},
                         onNext = {},
                         television = television,
-                        stepSeekSettleMs = stepSeekSettleMs
+                        stepSeekSettleMs = stepSeekSettleMs,
+                        isFrameRateSwitching = isFrameRateSwitching
                     )
                 }
             }

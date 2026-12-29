@@ -166,25 +166,37 @@ internal fun HomeContent(
     val placement = motion.defaultSpatialSpec<IntOffset>()
     val rowRequesters = remember { HashMap<String, FocusRequester>() }
 
-    LaunchedEffect(loaded, returnedUri) {
+    LaunchedEffect(loaded, returnedUri, focusableIndices) {
         if (!loaded) return@LaunchedEffect
-        var targetKey = focusedKey
-        if (returnedUri != null) {
-            if (returnedUri in focusableIndices) {
-                if (focusedKey != returnedUri) {
-                    focusedKey = returnedUri
-                    targetKey = returnedUri
-                    withFrameNanos { }
+        val pendingReturn = returnedUri ?: return@LaunchedEffect
+        val returnIndex = focusableIndices[pendingReturn] ?: return@LaunchedEffect
+        if (focusedKey != pendingReturn) {
+            focusedKey = pendingReturn
+            withFrameNanos { }
+        }
+        if (inputModeManager.inputMode == InputMode.Keyboard) {
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == returnIndex }) {
+                listState.scrollToItem(returnIndex)
+                withFrameNanos { }
+            }
+            if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                withFrameNanos { }
+                if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                    focus.requestFocus()
                 }
             }
-            currentReturnedConsumed()
         }
-        if (inputModeManager.inputMode != InputMode.Keyboard) return@LaunchedEffect
+        currentReturnedConsumed()
+    }
+
+    LaunchedEffect(loaded) {
+        if (!loaded || inputModeManager.inputMode != InputMode.Keyboard) return@LaunchedEffect
+        if (returnedUri != null && returnedUri in focusableIndices) return@LaunchedEffect
         if (!hasContent) {
             settingsFocus.requestFocus()
             return@LaunchedEffect
         }
-        val targetIndex = targetKey?.let(focusableIndices::get) ?: -1
+        val targetIndex = focusedKey?.let(focusableIndices::get) ?: -1
         if (targetIndex >= 0) {
             if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
                 listState.scrollToItem(targetIndex)

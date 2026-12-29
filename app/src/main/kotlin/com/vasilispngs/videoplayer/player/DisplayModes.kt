@@ -341,6 +341,10 @@ private suspend fun Window.switchTo(displayManager: DisplayManager, display: Dis
             }.first { display.mode.modeId == target.modeId }
         }
         attributes = attributes.apply { preferredDisplayModeId = target.modeId }
+        if (display.mode.modeId == target.modeId) {
+            switched.cancel()
+            return@coroutineScope true
+        }
         val done = withTimeoutOrNull(SWITCH_TIMEOUT) { switched.await() } != null
         if (!done) switched.cancel()
         done

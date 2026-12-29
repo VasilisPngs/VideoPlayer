@@ -167,7 +167,9 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     updateConfirmation?.let { confirmation ->
         SideEffect(confirmation) {
             viewModel.updateConfirmationShown(confirmation)
-            val _ = runCatching { context.startActivity(confirmation) }
+            if (runCatching { context.startActivity(confirmation) }.isFailure) {
+                viewModel.updateConfirmationFailed(confirmation)
+            }
         }
     }
     val navigationBarScrim = WindowInsets.navigationBars.getBottom(LocalDensity.current) > 0
@@ -215,11 +217,12 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     var returnedUri by rememberSaveable { mutableStateOf<String?>(null) }
     val open: (Screen) -> Unit = { screen ->
         if (backStack.last() != screen) {
+            returnedUri = null
             backStack.add(screen)
         }
     }
     val goBack: () -> Unit = {
-        (backStack.lastOrNull() as? Screen.Player)?.let { returnedUri = it.uri }
+        returnedUri = (backStack.lastOrNull() as? Screen.Player)?.uri
         backStack.removeLastOrNull()
     }
     val consumeReturnedUri: () -> Unit = { returnedUri = null }

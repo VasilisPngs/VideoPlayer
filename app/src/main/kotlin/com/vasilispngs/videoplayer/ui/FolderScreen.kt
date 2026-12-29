@@ -111,10 +111,11 @@ internal fun FolderContent(
     val fade = motion.defaultEffectsSpec<Float>()
     val placement = motion.defaultSpatialSpec<IntOffset>()
 
-    LaunchedEffect(hasContent, returnedUri) {
+    LaunchedEffect(entries != null, hasContent, returnedUri) {
         val currentEntries = entries
         var targetKey = focusedKey
-        if (returnedUri != null && currentEntries != null) {
+        val shouldConsumeReturn = returnedUri != null && currentEntries != null
+        if (shouldConsumeReturn) {
             if (currentEntries.any { it.kind != Kind.File && it.uri.toString() == returnedUri }) {
                 if (focusedKey != returnedUri) {
                     focusedKey = returnedUri
@@ -122,28 +123,29 @@ internal fun FolderContent(
                     withFrameNanos { }
                 }
             }
-            currentReturnedConsumed()
         }
-        if (!hasContent || inputModeManager.inputMode != InputMode.Keyboard) return@LaunchedEffect
-        val targetIndex = if (targetKey != null && currentEntries != null) {
-            currentEntries.indexOfFirst { it.kind != Kind.File && it.uri.toString() == targetKey }
-        } else {
-            -1
-        }
-        if (targetIndex >= 0) {
-            if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
-                listState.scrollToItem(targetIndex)
-                withFrameNanos { }
+        if (hasContent && inputModeManager.inputMode == InputMode.Keyboard) {
+            val targetIndex = if (targetKey != null && currentEntries != null) {
+                currentEntries.indexOfFirst { it.kind != Kind.File && it.uri.toString() == targetKey }
+            } else {
+                -1
             }
-            if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
-                withFrameNanos { }
-                if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
-                    focus.requestFocus()
+            if (targetIndex >= 0) {
+                if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+                    listState.scrollToItem(targetIndex)
+                    withFrameNanos { }
                 }
+                if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                    withFrameNanos { }
+                    if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                        focus.requestFocus()
+                    }
+                }
+            } else {
+                focus.requestFocus()
             }
-        } else {
-            focus.requestFocus()
         }
+        if (shouldConsumeReturn) currentReturnedConsumed()
     }
 
     ListScreen(
