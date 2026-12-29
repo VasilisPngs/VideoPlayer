@@ -51,7 +51,12 @@ class BaselineProfileGenerator {
             startActivityAndWait()
             uiAutomator {
                 onElement { textAsString() == drive }.click()
-                onElement { isScrollable }.scrollToElement(Direction.DOWN) { textAsString() == VIDEO }.click()
+                val target = onElement { textAsString() == VIDEO || isScrollable }
+                if (target.textAsString() == VIDEO) {
+                    target.click()
+                } else {
+                    target.scrollToElement(Direction.DOWN) { textAsString() == VIDEO }.click()
+                }
             }
             check(device.wait(Until.gone(By.text(drive)), WAIT_MS)) { "Still showing $drive" }
             check(device.wait(Until.hasObject(By.text(drive)), WAIT_MS)) {

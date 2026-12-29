@@ -232,12 +232,13 @@ internal fun HomeContent(
             )
         },
         snackbarHost = snackbarHost
-    ) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
+    ) { contentPadding, emptyMinHeight, nestedScroll, canScroll, reveal ->
         LazyColumn(
             state = listState,
+            userScrollEnabled = canScroll,
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(nestedScroll)
+                .then(if (nestedScroll != null) Modifier.nestedScroll(nestedScroll) else Modifier)
                 .focusRequester(focus)
                 .focusRestorer(),
             contentPadding = contentPadding,

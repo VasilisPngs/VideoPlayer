@@ -78,12 +78,13 @@ internal fun SettingsContent(
     val placement = motion.defaultSpatialSpec<IntOffset>()
     rememberInitialFocus(true, focus)
 
-    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = onBack, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, _, nestedScroll, reveal ->
+    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = onBack, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, _, nestedScroll, canScroll, reveal ->
         LazyColumn(
             state = listState,
+            userScrollEnabled = canScroll,
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(nestedScroll)
+                .then(if (nestedScroll != null) Modifier.nestedScroll(nestedScroll) else Modifier)
                 .focusRequester(focus)
                 .focusRestorer(),
             contentPadding = contentPadding,

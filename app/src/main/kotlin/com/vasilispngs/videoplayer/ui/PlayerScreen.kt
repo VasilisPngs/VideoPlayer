@@ -920,11 +920,12 @@ internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () ->
                 .fillMaxSize()
                 .padding(insets.asPaddingValues())
         ) {
+            val scrollState = rememberScrollState()
             EmptyState(
                 symbol = R.drawable.ic_warning,
                 title = stringResource(R.string.playback_failed).withCode(code),
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = scrollState.canScrollForward || scrollState.canScrollBackward)
                     .heightIn(min = maxHeight)
             ) {
                 Button(

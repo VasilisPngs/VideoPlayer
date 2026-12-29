@@ -42,6 +42,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -302,6 +303,43 @@ class PlayerBehaviorTest {
         returnedUri = entries[2].uri.toString()
         compose.waitForIdle()
         compose.onNodeWithText("Episode 3.mkv").assertIsFocused()
+    }
+
+    @Test
+    fun folderDisablesScrollingWhenEntriesFitAndEnablesWhenOverflowing() {
+        fun entries(count: Int) = (1..count).map { index ->
+            Entry(
+                name = "Episode $index.mkv",
+                uri = "file:///storage/usb/Series/Episode%20$index.mkv".toUri(),
+                kind = Kind.Video,
+                size = 1_000_000L * index
+            )
+        }
+        var listing by mutableStateOf<Listing>(Listing.Loaded(entries(2)))
+        val thumbnails = Thumbnails(InstrumentationRegistry.getInstrumentation().targetContext)
+
+        compose.setContent {
+            VideoPlayerTheme(darkTheme = true) {
+                FolderContent(
+                    title = "Series",
+                    listing = listing,
+                    thumbnails = thumbnails,
+                    onOpen = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).assertDoesNotExist()
+
+        listing = Listing.Loaded(entries(40))
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).assertExists()
+
+        listing = Listing.Loaded(entries(2))
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).assertDoesNotExist()
     }
 
     @Test

@@ -56,6 +56,7 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberTooltipState
@@ -63,6 +64,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +73,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -121,6 +124,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
+import kotlin.math.roundToInt
 
 private val CompactMargin = 16.dp
 internal val ContentMargin = 16.dp
@@ -325,7 +329,7 @@ internal fun ListScreen(
     snackbarAction: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
-    content: @Composable (contentPadding: PaddingValues, emptyMinHeight: Dp, nestedScroll: NestedScrollConnection, reveal: TopReveal) -> Unit
+    content: @Composable (contentPadding: PaddingValues, emptyMinHeight: Dp, nestedScroll: NestedScrollConnection?, canScroll: Boolean, reveal: TopReveal) -> Unit
 ) {
     val windowInfo = currentWindowAdaptiveInfoV2()
     val margin = if (windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
@@ -334,7 +338,7 @@ internal fun ListScreen(
         CompactMargin
     }
     val overscan = tvOverscan()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(state = barState)
+    val (scrollBehavior, canScroll) = rememberCollapsibleScrollBehavior(listState, barState)
     val reveal = rememberTopReveal(listState, barState)
     val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
     var snackbarHeight by remember { mutableIntStateOf(0) }
@@ -384,8 +388,12 @@ internal fun ListScreen(
                 end = padding.calculateEndPadding(layoutDirection) + sideMargin,
                 bottom = padding.calculateBottomPadding() + margin + with(density) { snackbarHeight.toDp() }
             )
-            val emptyMinHeight = (maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()).coerceAtLeast(0.dp)
-            content(contentPadding, emptyMinHeight, scrollBehavior.nestedScrollConnection, reveal)
+            val emptyMinHeight = with(density) {
+                val topPx = contentPadding.calculateTopPadding().roundToPx()
+                val bottomPx = contentPadding.calculateBottomPadding().roundToPx()
+                (constraints.maxHeight - topPx - bottomPx + barState.heightOffset.roundToInt()).coerceAtLeast(0).toDp()
+            }
+            content(contentPadding, emptyMinHeight, scrollBehavior?.nestedScrollConnection, canScroll, reveal)
         }
     }
 }
@@ -501,6 +509,7 @@ internal fun <T> OptionDialog(
 ) {
     val parentInput = LocalInputModeManager.current
     val focus = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
     val focusedIndex = options.indexOf(current).takeIf { it >= 0 } ?: 0
     val colors = ListItemDefaults.colors(
         containerColor = Color.Transparent,
@@ -532,7 +541,11 @@ internal fun <T> OptionDialog(
         dismissButton = extraButton,
         title = { Text(text = title) },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(scrollState, enabled = scrollState.canScrollForward || scrollState.canScrollBackward)
+                    .selectableGroup()
+            ) {
                 options.forEachIndexed { index, option ->
                     val selected = option == current
                     ListItem(
@@ -557,6 +570,45 @@ private fun dialogProperties() = DialogProperties(
     blurBehindRadius = DialogBlurRadius,
     scrimAlpha = if (LocalWindowInfo.current.isCrossWindowBlurEnabled) BLURRED_SCRIM_ALPHA else ScrimDefaults.color.alpha
 )
+
+@Composable
+private fun rememberCollapsibleScrollBehavior(
+    listState: LazyListState,
+    barState: TopAppBarState
+): Pair<TopAppBarScrollBehavior?, Boolean> {
+    val canScrollState = remember(listState, barState) {
+        derivedStateOf {
+            listState.canScrollForward || listState.canScrollBackward || barState.heightOffset < 0f
+        }
+    }
+    LaunchedEffect(listState, barState) {
+        snapshotFlow {
+            if (barState.heightOffset >= 0f || listState.isScrollInProgress ||
+                listState.canScrollForward || listState.canScrollBackward
+            ) {
+                false
+            } else {
+                val info = listState.layoutInfo
+                val visible = info.visibleItemsInfo
+                val expandedViewport = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding + barState.heightOffset
+                val contentHeight = if (visible.isEmpty()) 0 else (visible.last().offset + visible.last().size) - visible.first().offset
+                visible.size == info.totalItemsCount && contentHeight <= expandedViewport
+            }
+        }.collect { fitsExpanded ->
+            if (fitsExpanded) {
+                barState.heightOffset = 0f
+                barState.contentOffset = 0f
+            }
+        }
+    }
+    val canScrollLambda = remember(canScrollState) { { canScrollState.value } }
+    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = barState,
+        canScroll = canScrollLambda
+    )
+    val canScroll = canScrollState.value
+    return behavior.takeIf { canScroll } to canScroll
+}
 
 @Composable
 internal fun listItemColors() = MaterialTheme.colorScheme.surfaceContainer.let { container ->
@@ -594,6 +646,7 @@ private fun rememberTopReveal(listState: LazyListState, barState: TopAppBarState
 }
 
 private fun CoroutineScope.reveal(listState: LazyListState, barState: TopAppBarState) {
+    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 && barState.heightOffset == 0f) return
     launch {
         listState.animateScrollToItem(0)
         barState.heightOffset = 0f

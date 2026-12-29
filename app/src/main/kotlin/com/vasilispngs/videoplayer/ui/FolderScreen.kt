@@ -157,13 +157,14 @@ internal fun FolderContent(
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost
-    ) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
+    ) { contentPadding, emptyMinHeight, nestedScroll, canScroll, reveal ->
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
+                userScrollEnabled = canScroll,
                 modifier = Modifier
                     .fillMaxSize()
-                    .nestedScroll(nestedScroll)
+                    .then(if (nestedScroll != null) Modifier.nestedScroll(nestedScroll) else Modifier)
                     .focusRequester(focus)
                     .focusRestorer(),
                 contentPadding = contentPadding,
