@@ -52,7 +52,7 @@ class BaselineProfileGenerator {
             uiAutomator {
                 onElement { textAsString() == drive }.click()
                 val target = onElement { textAsString() == VIDEO || isScrollable }
-                if (target.textAsString() == VIDEO) {
+                if (target.text == VIDEO) {
                     target.click()
                 } else {
                     target.scrollToElement(Direction.DOWN) { textAsString() == VIDEO }.click()
