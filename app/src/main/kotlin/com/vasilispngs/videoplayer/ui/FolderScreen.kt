@@ -174,7 +174,7 @@ internal fun FolderContent(
                     Listing.Loading -> Unit
                     is Listing.Failed -> item(key = EMPTY, contentType = EMPTY) {
                         EmptyState(
-                            symbol = R.drawable.ic_warning,
+                            symbol = R.drawable.ic_warning_large,
                             title = stringResource(R.string.folder_failed).withCode(current.code),
                             modifier = Modifier
                                 .heightIn(min = emptyMinHeight)
@@ -187,7 +187,7 @@ internal fun FolderContent(
                     }
                     is Listing.Loaded if current.entries.isEmpty() -> item(key = EMPTY, contentType = EMPTY) {
                         EmptyState(
-                            symbol = R.drawable.ic_folder,
+                            symbol = R.drawable.ic_folder_large,
                             title = stringResource(R.string.folder_empty),
                             modifier = Modifier
                                 .heightIn(min = emptyMinHeight)

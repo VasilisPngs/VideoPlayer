@@ -129,6 +129,7 @@ import kotlin.math.roundToInt
 private val CompactMargin = 16.dp
 internal val ContentMargin = 16.dp
 private val WideMargin = 24.dp
+private val SnackbarMargin = 12.dp
 private val MaxListWidth = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
 internal val SmallSpacing = 8.dp
 private val HeaderSpacing = 20.dp
@@ -375,7 +376,11 @@ internal fun ListScreen(
                 )
             },
             snackbarHost = {
-                Box(modifier = Modifier.onSizeChanged { snackbarHeight = it.height }) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = (sideMargin - SnackbarMargin).coerceAtLeast(0.dp))
+                        .onSizeChanged { snackbarHeight = it.height }
+                ) {
                     snackbarHost()
                 }
             },
@@ -445,10 +450,9 @@ internal fun BarAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    tooltipBelow: Boolean = false
+    enabled: Boolean = true
 ) {
-    ActionTooltip(label = label, position = if (tooltipBelow) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above) {
+    ActionTooltip(label = label, position = TooltipAnchorPosition.Below) {
         IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
             Icon(painter = painterResource(icon), contentDescription = label)
         }

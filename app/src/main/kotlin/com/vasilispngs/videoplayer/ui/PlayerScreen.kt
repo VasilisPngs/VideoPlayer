@@ -297,7 +297,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
 }
 
 @Composable
-private fun overlayInsets(): WindowInsets = if (isTelevision()) {
+internal fun overlayInsets(): WindowInsets = if (isTelevision()) {
     tvOverscan()
 } else {
     val offset = FloatingToolbarDefaults.ScreenOffset
@@ -820,8 +820,7 @@ internal fun SubtitleSync(
         BarAction(
             icon = R.drawable.ic_remove,
             label = stringResource(R.string.subtitle_sync_earlier),
-            onClick = { onShift(false) },
-            tooltipBelow = true
+            onClick = { onShift(false) }
         )
         Column(
             modifier = Modifier.padding(horizontal = ContentMargin),
@@ -837,8 +836,7 @@ internal fun SubtitleSync(
             icon = R.drawable.ic_add,
             label = stringResource(R.string.subtitle_sync_later),
             onClick = { onShift(true) },
-            modifier = Modifier.focusRequester(focus),
-            tooltipBelow = true
+            modifier = Modifier.focusRequester(focus)
         )
         BarAction(
             icon = R.drawable.ic_restart_alt,
@@ -847,14 +845,12 @@ internal fun SubtitleSync(
                 focus.requestFocus()
                 onReset()
             },
-            enabled = delayMs != 0L,
-            tooltipBelow = true
+            enabled = delayMs != 0L
         )
         BarAction(
             icon = R.drawable.ic_close,
             label = stringResource(R.string.close),
-            onClick = onClose,
-            tooltipBelow = true
+            onClick = onClose
         )
     }
 }
@@ -922,7 +918,7 @@ internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () ->
         ) {
             val scrollState = rememberScrollState()
             EmptyState(
-                symbol = R.drawable.ic_warning,
+                symbol = R.drawable.ic_warning_large,
                 title = stringResource(R.string.playback_failed).withCode(code),
                 modifier = Modifier
                     .verticalScroll(scrollState, enabled = scrollState.canScrollForward || scrollState.canScrollBackward)
@@ -937,9 +933,9 @@ internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () ->
                 }
             }
         }
-        BarAction(
+        OverlayAction(
             icon = R.drawable.ic_arrow_back,
-            label = stringResource(R.string.back),
+            label = R.string.back,
             onClick = onBack,
             modifier = Modifier
                 .align(Alignment.TopStart)

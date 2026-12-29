@@ -9,9 +9,9 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
@@ -179,6 +180,7 @@ class AccessibilityTest {
 
     @Test
     fun playerControls() {
+        setDark(true)
         showPlayerControls()
         compose.onNodeWithText("Movie.mkv").assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
@@ -187,6 +189,7 @@ class AccessibilityTest {
 
     @Test
     fun playerControlsSeeking() {
+        setDark(true)
         showPlayerControls(previewPositionMs = POSITION + 30_000L)
         compose.onNodeWithText("30:30").assertIsDisplayed()
         compose.onRoot().tryPerformAccessibilityChecks()
@@ -199,7 +202,7 @@ class AccessibilityTest {
             Surface {
                 PlaybackError(
                     code = ErrorCode.Named("ERROR_CODE_IO_FILE_NOT_FOUND"),
-                    insets = WindowInsets.safeDrawing,
+                    insets = overlayInsets(),
                     onRetry = {},
                     onBack = {}
                 )
@@ -216,7 +219,7 @@ class AccessibilityTest {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                        .windowInsetsPadding(overlayInsets().only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     SubtitleSync(delayMs = 500L, onShift = {}, onReset = {}, onClose = {})
@@ -255,7 +258,7 @@ class AccessibilityTest {
         compose.setContent {
             val player = remember { PreviewPlayer() }
             val playFocus = remember { FocusRequester() }
-            val insets = if (isTelevision()) tvOverscan() else WindowInsets.safeDrawing
+            val insets = overlayInsets()
             VideoPlayerTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -302,12 +305,22 @@ class AccessibilityTest {
     }
 
     private fun checkLightAndDark(name: String) {
-        dark = false
+        setDark(false)
         compose.onRoot().tryPerformAccessibilityChecks()
         screenshot("${name}_light")
-        dark = true
+        setDark(true)
         compose.onRoot().tryPerformAccessibilityChecks()
         screenshot("${name}_dark")
+    }
+
+    private fun setDark(enabled: Boolean) {
+        dark = enabled
+        compose.runOnUiThread {
+            WindowCompat.getInsetsController(compose.activity.window, compose.activity.window.decorView).run {
+                isAppearanceLightStatusBars = !enabled
+                isAppearanceLightNavigationBars = !enabled
+            }
+        }
     }
 
     private fun screenshot(name: String) {

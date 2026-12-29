@@ -248,7 +248,7 @@ internal fun HomeContent(
             if (empty) {
                 item(key = EMPTY, contentType = EMPTY) {
                     EmptyState(
-                        symbol = R.drawable.ic_usb,
+                        symbol = R.drawable.ic_usb_large,
                         title = stringResource(R.string.usb_empty),
                         modifier = Modifier
                             .heightIn(min = emptyMinHeight)
