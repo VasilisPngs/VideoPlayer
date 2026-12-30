@@ -41,7 +41,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
@@ -63,7 +65,9 @@ fun FolderScreen(
     snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    embedded: Boolean = false,
+    externalBottomPadding: Dp = 0.dp
 ) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
@@ -81,7 +85,9 @@ fun FolderScreen(
         snackbarHostState = snackbarHostState,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
-        snackbarHost = snackbarHost
+        snackbarHost = snackbarHost,
+        embedded = embedded,
+        externalBottomPadding = externalBottomPadding
     )
 }
 
@@ -102,7 +108,9 @@ internal fun FolderContent(
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
-    television: Boolean = isTelevision()
+    television: Boolean = isTelevision(),
+    embedded: Boolean = false,
+    externalBottomPadding: Dp = 0.dp
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
     val hasContent = entries?.any { it.kind != Kind.File } == true || listing is Listing.Failed
@@ -169,7 +177,9 @@ internal fun FolderContent(
             progress = progress,
             snackbarHostState = snackbarHostState,
             snackbarFocus = snackbarFocus,
-            snackbarHost = snackbarHost
+            snackbarHost = snackbarHost,
+            embedded = embedded,
+            externalBottomPadding = externalBottomPadding
         )
         return
     }

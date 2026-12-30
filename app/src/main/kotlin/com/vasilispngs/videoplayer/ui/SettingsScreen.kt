@@ -29,7 +29,9 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.ThemeMode
 
@@ -43,7 +45,11 @@ fun SettingsScreen(
     focus: FocusRequester = remember { FocusRequester() },
     snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    embedded: Boolean = false,
+    focusContent: Boolean = true,
+    onFocusConsumed: () -> Unit = {},
+    externalBottomPadding: Dp = 0.dp
 ) {
     val context = LocalContext.current
     val captioning = remember(context) {
@@ -62,7 +68,11 @@ fun SettingsScreen(
         onThemeMode = viewModel::setThemeMode,
         snackbarHostState = snackbarHostState,
         snackbarFocus = snackbarFocus,
-        snackbarHost = snackbarHost
+        snackbarHost = snackbarHost,
+        embedded = embedded,
+        focusContent = focusContent,
+        onFocusConsumed = onFocusConsumed,
+        externalBottomPadding = externalBottomPadding
     )
 }
 
@@ -78,7 +88,11 @@ internal fun SettingsContent(
     snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
     snackbarHost: @Composable () -> Unit = {},
-    television: Boolean = isTelevision()
+    television: Boolean = isTelevision(),
+    embedded: Boolean = false,
+    focusContent: Boolean = true,
+    onFocusConsumed: () -> Unit = {},
+    externalBottomPadding: Dp = 0.dp
 ) {
     var themeDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -92,7 +106,11 @@ internal fun SettingsContent(
             onTheme = { themeDialog = true },
             snackbarHostState = snackbarHostState,
             snackbarFocus = snackbarFocus,
-            snackbarHost = snackbarHost
+            snackbarHost = snackbarHost,
+            embedded = embedded,
+            focusContent = focusContent,
+            onFocusConsumed = onFocusConsumed,
+            externalBottomPadding = externalBottomPadding
         )
     } else {
         val motion = MaterialTheme.motionScheme

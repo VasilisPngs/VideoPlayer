@@ -445,9 +445,9 @@ class PlayerBehaviorTest {
         compose.waitForIdle()
         assertEquals(Screen.Folder(volume.uri.toString(), volume.name), opened)
 
-        compose.onNode(
-            hasText(compose.activity.getString(R.string.settings)) and hasClickAction()
-        ).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        compose.waitForIdle()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
         compose.waitForIdle()
         assertTrue(settingsOpened)
     }

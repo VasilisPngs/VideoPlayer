@@ -52,7 +52,9 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -81,7 +83,13 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    embedded: Boolean = false,
+    focusContent: Boolean = true,
+    onFocusConsumed: () -> Unit = {},
+    externalBottomPadding: Dp = 0.dp,
+    externalSettingsTabFocus: FocusRequester? = null,
+    onHasContentChange: (Boolean) -> Unit = {}
 ) {
     val volumes by viewModel.volumes.collectAsStateWithLifecycle()
     val inProgress by viewModel.inProgress.collectAsStateWithLifecycle()
@@ -108,7 +116,13 @@ fun HomeScreen(
         snackbarHostState = snackbarHostState,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
-        snackbarHost = snackbarHost
+        snackbarHost = snackbarHost,
+        embedded = embedded,
+        focusContent = focusContent,
+        onFocusConsumed = onFocusConsumed,
+        externalBottomPadding = externalBottomPadding,
+        externalSettingsTabFocus = externalSettingsTabFocus,
+        onHasContentChange = onHasContentChange
     )
 }
 
@@ -131,7 +145,13 @@ internal fun HomeContent(
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
-    television: Boolean = isTelevision()
+    television: Boolean = isTelevision(),
+    embedded: Boolean = false,
+    focusContent: Boolean = true,
+    onFocusConsumed: () -> Unit = {},
+    externalBottomPadding: Dp = 0.dp,
+    externalSettingsTabFocus: FocusRequester? = null,
+    onHasContentChange: (Boolean) -> Unit = {}
 ) {
     val loaded = volumes != null && inProgress != null
     ReportDrawnWhen { loaded }
@@ -151,7 +171,13 @@ internal fun HomeContent(
             onReturnedUriConsumed = onReturnedUriConsumed,
             snackbarHostState = snackbarHostState,
             snackbarFocus = snackbarFocus,
-            snackbarHost = snackbarHost
+            snackbarHost = snackbarHost,
+            embedded = embedded,
+            focusContent = focusContent,
+            onFocusConsumed = onFocusConsumed,
+            externalBottomPadding = externalBottomPadding,
+            externalSettingsTabFocus = externalSettingsTabFocus,
+            onHasContentChange = onHasContentChange
         )
         return
     }

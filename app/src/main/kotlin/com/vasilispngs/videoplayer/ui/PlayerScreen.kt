@@ -129,6 +129,7 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.fileName
 import com.vasilispngs.videoplayer.player.SurfaceFrameRateController
@@ -622,7 +623,8 @@ internal fun PlayerContent(
                     onSubtitles = {
                         interactions++
                         menu = Menu.Subtitles
-                    }
+                    },
+                    television = television
                 )
             },
             centerControls = if (television) {
@@ -715,7 +717,8 @@ internal fun PlayerContent(
                 delayMs = subtitleDelay,
                 onShift = onShiftSubtitles,
                 onReset = onResetSubtitles,
-                onClose = hide
+                onClose = hide,
+                television = television
             )
         }
         CapturedAnimatedVisibility(
@@ -737,7 +740,8 @@ internal fun PlayerContent(
                     onCancel = {
                         next = null
                         exit()
-                    }
+                    },
+                    television = television
                 )
             }
         }
@@ -750,7 +754,7 @@ internal fun PlayerContent(
             exit = fadeOut(fade)
         ) {
             frameRateNotice?.let { notice ->
-                FrameRateNotice(onPlay = { notice.complete(Unit) })
+                FrameRateNotice(onPlay = { notice.complete(Unit) }, television = television)
             }
         }
         CapturedAnimatedVisibility(
@@ -759,7 +763,7 @@ internal fun PlayerContent(
             enter = fadeIn(fade),
             exit = fadeOut(fade)
         ) {
-            PlaybackError(insets = insets, onRetry = onRetry, onBack = onExit)
+            PlaybackError(insets = insets, onRetry = onRetry, onBack = onExit, television = television)
         }
     }
 
@@ -839,8 +843,19 @@ private fun OverlayAction(
     @StringRes label: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    television: Boolean = isTelevision()
 ) {
+    if (television) {
+        TvOverlayIconButton(
+            icon = icon,
+            label = label,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled
+        )
+        return
+    }
     val description = stringResource(label)
     ActionTooltip(label = description, position = TooltipAnchorPosition.Below) {
         FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
@@ -855,8 +870,19 @@ internal fun SubtitleSync(
     onShift: (later: Boolean) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    television: Boolean = isTelevision()
 ) {
+    if (television) {
+        TvSubtitleSync(
+            delayMs = delayMs,
+            onShift = onShift,
+            onReset = onReset,
+            onClose = onClose,
+            modifier = modifier
+        )
+        return
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
@@ -899,7 +925,13 @@ internal fun SubtitleSync(
 }
 
 @Composable
-private fun NextVideo(name: String, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+private fun NextVideo(
+    name: String,
+    onPlay: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    television: Boolean = isTelevision()
+) {
     val focus = remember { FocusRequester() }
     var remaining by remember { mutableIntStateOf(NEXT_COUNTDOWN_SECONDS) }
     val play by rememberUpdatedState(onPlay)
@@ -910,6 +942,17 @@ private fun NextVideo(name: String, onPlay: () -> Unit, onCancel: () -> Unit, mo
             remaining--
         }
         play()
+    }
+    if (television) {
+        TvNextVideo(
+            name = name,
+            remaining = remaining,
+            focus = focus,
+            onPlay = onPlay,
+            onCancel = onCancel,
+            modifier = modifier
+        )
+        return
     }
     Card(modifier = modifier) {
         Column(modifier = Modifier.padding(ContentMargin), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
@@ -936,9 +979,17 @@ private fun NextVideo(name: String, onPlay: () -> Unit, onCancel: () -> Unit, mo
 }
 
 @Composable
-private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
+private fun FrameRateNotice(
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+    television: Boolean = isTelevision()
+) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    if (television) {
+        TvFrameRateNotice(focus = focus, onPlay = onPlay, modifier = modifier)
+        return
+    }
     Card(modifier = modifier) {
         Column(modifier = Modifier.padding(ContentMargin), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
             Text(text = stringResource(R.string.refresh_rate_changing), style = MaterialTheme.typography.titleMedium)
@@ -950,7 +1001,16 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun PlaybackError(insets: WindowInsets, onRetry: () -> Unit, onBack: () -> Unit) {
+internal fun PlaybackError(
+    insets: WindowInsets,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    television: Boolean = isTelevision()
+) {
+    if (television) {
+        TvPlaybackError(insets = insets, onRetry = onRetry, onBack = onBack)
+        return
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -982,7 +1042,8 @@ internal fun PlaybackError(insets: WindowInsets, onRetry: () -> Unit, onBack: ()
             onClick = onBack,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start)),
+            television = false
         )
     }
 }
@@ -996,7 +1057,8 @@ internal fun PlayerTopControls(
     onExit: () -> Unit,
     onAudio: () -> Unit,
     onSubtitles: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    television: Boolean = isTelevision()
 ) {
     PlayerDefaults.TopControls(
         player = player,
@@ -1008,7 +1070,8 @@ internal fun PlayerTopControls(
             icon = R.drawable.ic_arrow_back,
             label = R.string.back,
             onClick = onExit,
-            modifier = Modifier.align(Alignment.CenterStart)
+            modifier = Modifier.align(Alignment.CenterStart),
+            television = television
         )
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
@@ -1018,13 +1081,15 @@ internal fun PlayerTopControls(
                 icon = R.drawable.ic_audiotrack,
                 label = R.string.audio,
                 onClick = onAudio,
-                enabled = audioEnabled
+                enabled = audioEnabled,
+                television = television
             )
             OverlayAction(
                 icon = R.drawable.ic_subtitles,
                 label = R.string.subtitles,
                 onClick = onSubtitles,
-                enabled = subtitlesEnabled
+                enabled = subtitlesEnabled,
+                television = television
             )
         }
     }
@@ -1166,7 +1231,7 @@ internal fun PlayerBottomControls(
                 Text(
                     text = title,
                     modifier = Modifier.padding(bottom = SmallSpacing),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (television) TvMaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1193,7 +1258,11 @@ internal fun PlayerBottomControls(
                             modifier = Modifier.padding(end = SmallSpacing),
                             maxLines = 1,
                             softWrap = false,
-                            style = TextStyle(fontFeatureSettings = TABULAR_FIGURES)
+                            style = if (television) {
+                                TvMaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES)
+                            } else {
+                                TextStyle(fontFeatureSettings = TABULAR_FIGURES)
+                            }
                         )
                     } else {
                         PositionText(player, Modifier.padding(end = SmallSpacing))
