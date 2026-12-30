@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
@@ -40,6 +41,8 @@ fun SettingsScreen(
     listState: LazyListState = rememberLazyListState(),
     barState: TopAppBarState = rememberTopAppBarState(),
     focus: FocusRequester = remember { FocusRequester() },
+    snackbarHostState: SnackbarHostState? = null,
+    snackbarFocus: FocusRequester? = null,
     snackbarHost: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -57,6 +60,8 @@ fun SettingsScreen(
         onBack = onBack,
         onSubtitles = captioning?.let { intent -> { context.open(intent) } },
         onThemeMode = viewModel::setThemeMode,
+        snackbarHostState = snackbarHostState,
+        snackbarFocus = snackbarFocus,
         snackbarHost = snackbarHost
     )
 }
@@ -70,6 +75,8 @@ internal fun SettingsContent(
     onBack: () -> Unit = {},
     onSubtitles: (() -> Unit)?,
     onThemeMode: (ThemeMode) -> Unit,
+    snackbarHostState: SnackbarHostState? = null,
+    snackbarFocus: FocusRequester? = null,
     snackbarHost: @Composable () -> Unit = {},
     television: Boolean = isTelevision()
 ) {
@@ -83,6 +90,8 @@ internal fun SettingsContent(
             onBack = onBack,
             onSubtitles = onSubtitles,
             onTheme = { themeDialog = true },
+            snackbarHostState = snackbarHostState,
+            snackbarFocus = snackbarFocus,
             snackbarHost = snackbarHost
         )
     } else {
@@ -134,14 +143,25 @@ internal fun SettingsContent(
     }
 
     if (themeDialog) {
-        OptionDialog(
-            title = stringResource(R.string.theme),
-            options = ThemeMode.entries,
-            current = themeMode,
-            label = { stringResource(it.labelRes) },
-            onDismiss = { themeDialog = false },
-            onSelect = onThemeMode
-        )
+        if (television) {
+            TvOptionDialog(
+                title = stringResource(R.string.theme),
+                options = ThemeMode.entries,
+                current = themeMode,
+                onDismiss = { themeDialog = false },
+                onSelect = onThemeMode,
+                label = { stringResource(it.labelRes) }
+            )
+        } else {
+            OptionDialog(
+                title = stringResource(R.string.theme),
+                options = ThemeMode.entries,
+                current = themeMode,
+                label = { stringResource(it.labelRes) },
+                onDismiss = { themeDialog = false },
+                onSelect = onThemeMode
+            )
+        }
     }
 }
 

@@ -131,6 +131,7 @@ class AccessibilityTest {
                 barState = rememberTopAppBarState(),
                 focus = remember { FocusRequester() },
                 onOpen = {},
+                snackbarHostState = snackbarHostState,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
             )
         }

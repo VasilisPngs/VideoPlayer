@@ -19,6 +19,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,7 @@ fun FolderScreen(
     focus: FocusRequester = remember { FocusRequester() },
     returnedUri: String? = null,
     onReturnedUriConsumed: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {}
@@ -76,6 +78,7 @@ fun FolderScreen(
         focus = focus,
         returnedUri = returnedUri,
         onReturnedUriConsumed = onReturnedUriConsumed,
+        snackbarHostState = snackbarHostState,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost
@@ -95,6 +98,7 @@ internal fun FolderContent(
     focus: FocusRequester = remember { FocusRequester() },
     returnedUri: String? = null,
     onReturnedUriConsumed: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
@@ -125,7 +129,7 @@ internal fun FolderContent(
                 }
             }
         }
-        if (hasContent && inputModeManager.inputMode == InputMode.Keyboard) {
+        if (hasContent && (television || inputModeManager.inputMode == InputMode.Keyboard)) {
             val targetIndex = if (targetKey != null && currentEntries != null) {
                 currentEntries.indexOfFirst { it.kind != Kind.File && it.uri.toString() == targetKey }
             } else {
@@ -139,11 +143,11 @@ internal fun FolderContent(
                 if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
                     withFrameNanos { }
                     if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
-                        focus.requestFocus()
+                        val _ = runCatching { focus.requestFocus() }
                     }
                 }
             } else {
-                focus.requestFocus()
+                val _ = runCatching { focus.requestFocus() }
             }
         }
         if (shouldConsumeReturn) currentReturnedConsumed()
@@ -163,6 +167,8 @@ internal fun FolderContent(
             onBack = onBack,
             onRetry = onRetry,
             progress = progress,
+            snackbarHostState = snackbarHostState,
+            snackbarFocus = snackbarFocus,
             snackbarHost = snackbarHost
         )
         return

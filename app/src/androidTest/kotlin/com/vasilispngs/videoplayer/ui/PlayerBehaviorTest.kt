@@ -26,24 +26,35 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -71,9 +82,13 @@ import androidx.media3.ui.SubtitleView
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.Kind
+import com.vasilispngs.videoplayer.data.Playback
+import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.data.Thumbnails
+import com.vasilispngs.videoplayer.data.Volume
 import com.vasilispngs.videoplayer.player.SubtitleDelay
 import com.vasilispngs.videoplayer.player.buildPlayer
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
@@ -392,8 +407,8 @@ class PlayerBehaviorTest {
     @Test
     fun tvHomeAndFolderUseComposeForTvComponents() {
         val thumbnails = Thumbnails(InstrumentationRegistry.getInstrumentation().targetContext)
-        val volume = com.vasilispngs.videoplayer.data.Volume("SanDisk", "file:///storage/usb".toUri())
-        val playback = com.vasilispngs.videoplayer.data.Playback(
+        val volume = Volume("SanDisk", "file:///storage/usb".toUri())
+        val playback = Playback(
             uri = "file:///storage/usb/Movie.mkv",
             size = 4_000_000_000L,
             positionMs = POSITION_MS,
@@ -414,9 +429,9 @@ class PlayerBehaviorTest {
                     allFiles = true,
                     onAllFiles = null,
                     thumbnails = thumbnails,
-                    listState = androidx.compose.foundation.lazy.rememberLazyListState(),
-                    barState = androidx.compose.material3.rememberTopAppBarState(),
-                    focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() },
+                    listState = rememberLazyListState(),
+                    barState = rememberTopAppBarState(),
+                    focus = remember { FocusRequester() },
                     onOpen = { opened = it },
                     onSettings = { settingsOpened = true },
                     television = true
@@ -426,15 +441,91 @@ class PlayerBehaviorTest {
 
         compose.waitForIdle()
         compose.onNodeWithText("Movie.mkv").assertIsDisplayed()
-        compose.onNodeWithText("SanDisk").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithText("SanDisk").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(Screen.Folder(volume.uri.toString(), volume.name), opened)
 
         compose.onNode(
-            androidx.compose.ui.test.hasText("Settings") and androidx.compose.ui.test.hasClickAction()
-        ).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            hasText(compose.activity.getString(R.string.settings)) and hasClickAction()
+        ).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertTrue(settingsOpened)
+    }
+
+    @Test
+    fun tvDpadReachesSelfUpdateSnackbarAndThemeDialog() {
+        val thumbnails = Thumbnails(InstrumentationRegistry.getInstrumentation().targetContext)
+        val volume = Volume("SanDisk", "file:///storage/usb".toUri())
+        var onSettings by mutableStateOf(false)
+        var theme by mutableStateOf(ThemeMode.System)
+        var updateTriggered = false
+
+        compose.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            val snackbarHostState = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(InputMode.Keyboard)
+                val result = snackbarHostState.showSnackbar(
+                    message = compose.activity.getString(R.string.self_update_available),
+                    actionLabel = compose.activity.getString(R.string.self_update_action),
+                    duration = SnackbarDuration.Indefinite
+                )
+                if (result == SnackbarResult.ActionPerformed) updateTriggered = true
+            }
+            VideoPlayerTheme(darkTheme = true) {
+                if (onSettings) {
+                    SettingsContent(
+                        themeMode = theme,
+                        listState = rememberLazyListState(),
+                        barState = rememberTopAppBarState(),
+                        focus = remember { FocusRequester() },
+                        onSubtitles = null,
+                        onThemeMode = { theme = it },
+                        snackbarHostState = snackbarHostState,
+                        television = true
+                    )
+                } else {
+                    HomeContent(
+                        volumes = listOf(volume),
+                        inProgress = emptyList(),
+                        allFiles = true,
+                        onAllFiles = null,
+                        thumbnails = thumbnails,
+                        listState = rememberLazyListState(),
+                        barState = rememberTopAppBarState(),
+                        focus = remember { FocusRequester() },
+                        onOpen = {},
+                        onSettings = { onSettings = true },
+                        snackbarHostState = snackbarHostState,
+                        television = true
+                    )
+                }
+            }
+        }
+
+        compose.waitForIdle()
+        compose.onNodeWithText(compose.activity.getString(R.string.self_update_action)).assertIsDisplayed()
+        compose.onNodeWithText("SanDisk").assertIsFocused()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        compose.waitForIdle()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertTrue(updateTriggered)
+
+        compose.onNode(
+            hasText(compose.activity.getString(R.string.settings)) and hasClickAction()
+        ).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText(compose.activity.getString(R.string.theme)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNode(
+            hasText(compose.activity.getString(R.string.theme_system)) and isSelected() and isFocused()
+        ).assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.theme_dark)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText(compose.activity.getString(R.string.ok)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(ThemeMode.Dark, theme)
     }
 
     @Test

@@ -266,6 +266,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     onSettings = { open(Screen.Settings) },
                     returnedUri = returnedUri,
                     onReturnedUriConsumed = consumeReturnedUri,
+                    snackbarHostState = snackbarHostState.takeIf { backStack.last() == Screen.Home },
                     snackbarFocus = snackbarFocus,
                     snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null,
                     snackbarHost = {
@@ -280,6 +281,8 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     viewModel = viewModel,
                     themeMode = latestThemeMode,
                     onBack = { pop(Screen.Settings) },
+                    snackbarHostState = snackbarHostState.takeIf { backStack.last() == Screen.Settings },
+                    snackbarFocus = snackbarFocus,
                     snackbarHost = {
                         if (backStack.last() == Screen.Settings) {
                             SnackbarHost(hostState = snackbarHostState)
@@ -297,6 +300,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     onBack = { pop(key) },
                     returnedUri = returnedUri,
                     onReturnedUriConsumed = consumeReturnedUri,
+                    snackbarHostState = snackbarHostState.takeIf { backStack.last() == key },
                     snackbarFocus = snackbarFocus,
                     snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null,
                     snackbarHost = {

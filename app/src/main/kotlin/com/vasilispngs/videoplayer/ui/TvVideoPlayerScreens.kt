@@ -37,12 +37,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults as M3ButtonDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -59,18 +62,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -82,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.net.toUri
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
@@ -98,6 +102,10 @@ import androidx.tv.material3.ListItemColors
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
+import androidx.tv.material3.OutlinedButton
+import androidx.tv.material3.OutlinedButtonDefaults
+import androidx.tv.material3.RadioButton
+import androidx.tv.material3.RadioButtonDefaults
 import androidx.tv.material3.StandardCardContainer
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
@@ -118,18 +126,26 @@ import kotlin.math.ceil
 
 private val TvListHorizontalPadding = 16.dp
 private val TvItemSpacing = 12.dp
-private val TvSectionSpacing = 20.dp
+private val TvSectionSpacing = 16.dp
+private val TvHeaderSpacing = 4.dp
 private val TvMaxPaneWidth = 680.dp
-private val TvMaxFolderWidth = 800.dp
+private val TvMaxFolderWidth = 720.dp
 private val TvBrandIconSize = 20.dp
 private val TvMinTouchTarget = 48.dp
-private val TvContinueCardWidth = 260.dp
-private val TvContinueCardGap = 20.dp
+private val TvDialogMinWidth = 320.dp
+private val TvDialogMaxWidth = 440.dp
+private val TvDialogPadding = 24.dp
+private val TvContinueCardWidth = 216.dp
+private val TvContinueCardGap = 16.dp
 private val TvSourceCardMinWidth = 200.dp
-private val TvSourceCardMinHeight = 64.dp
+private val TvSourceCardMinHeight = 56.dp
 private val TvFolderThumbWidth = 128.dp
 private val TvFolderThumbHeight = 72.dp
 private val TvProgressBarHeight = 4.dp
+private val TvCardScale = ListItemDefaults.scale(focusedScale = 1.02f)
+private val TvButtonScale = ButtonDefaults.scale(focusedScale = 1.05f)
+private val TvOutlinedButtonScale = OutlinedButtonDefaults.scale(focusedScale = 1.05f)
+private val TvIconButtonScale = IconButtonDefaults.scale(focusedScale = 1.05f)
 private const val TV_ALL_FILES_KEY = "all-files"
 
 private enum class TvTopTab(@StringRes val labelRes: Int) {
@@ -151,6 +167,8 @@ internal fun TvHomeContent(
     onForget: (String) -> Unit,
     returnedUri: String?,
     onReturnedUriConsumed: () -> Unit,
+    snackbarHostState: SnackbarHostState?,
+    snackbarFocus: FocusRequester?,
     snackbarHost: @Composable () -> Unit
 ) {
     val loaded = volumes != null && inProgress != null
@@ -164,10 +182,12 @@ internal fun TvHomeContent(
     val sourcesRowState = rememberLazyListState()
     val settingsTabFocus = remember { FocusRequester() }
     val targetFocus = remember { FocusRequester() }
+    val localSnackbarFocus = remember { FocusRequester() }
+    val resolvedSnackbarFocus = snackbarFocus ?: localSnackbarFocus
+    val snackbarAction = snackbarHostState?.currentSnackbarData?.visuals?.actionLabel != null
     var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<Playback?>(null) }
     var snackbarHeight by remember { mutableIntStateOf(0) }
-    val inputModeManager = LocalInputModeManager.current
     val currentReturnedConsumed by rememberUpdatedState(onReturnedUriConsumed)
     val density = LocalDensity.current
     val cardThumbSize = remember(density) {
@@ -192,26 +212,36 @@ internal fun TvHomeContent(
             focusedKey = pendingReturn
             withFrameNanos { }
         }
-        if (inputModeManager.inputMode == InputMode.Keyboard) {
-            if (continueIndex >= 0 && continueRowState.layoutInfo.visibleItemsInfo.none { it.index == continueIndex }) {
-                continueRowState.scrollToItem(continueIndex)
-                withFrameNanos { }
-            } else if (volumeIndex >= 0 && sourcesRowState.layoutInfo.visibleItemsInfo.none { it.index == volumeIndex }) {
-                sourcesRowState.scrollToItem(volumeIndex)
-                withFrameNanos { }
-            }
+        if (continueIndex >= 0 && continueRowState.layoutInfo.visibleItemsInfo.none { it.index == continueIndex }) {
+            continueRowState.scrollToItem(continueIndex)
+            withFrameNanos { }
+        } else if (volumeIndex >= 0 && sourcesRowState.layoutInfo.visibleItemsInfo.none { it.index == volumeIndex }) {
+            sourcesRowState.scrollToItem(volumeIndex)
+            withFrameNanos { }
+        }
+        if (!targetFocus.tryFocus()) {
+            withFrameNanos { }
             if (!targetFocus.tryFocus()) {
-                withFrameNanos { }
-                if (!targetFocus.tryFocus()) {
-                    focus.requestFocusSafely()
-                }
+                focus.requestFocusSafely()
             }
         }
         currentReturnedConsumed()
     }
 
+    val initialKey = when {
+        progress.isNotEmpty() -> progress.first().uri
+        !allFiles && onAllFiles != null -> TV_ALL_FILES_KEY
+        usb.isNotEmpty() -> usb.first().uri.toString()
+        else -> null
+    }
+    val activeFocusKey = focusedKey?.takeIf { key ->
+        progress.any { it.uri == key } ||
+            usb.any { it.uri.toString() == key } ||
+            (key == TV_ALL_FILES_KEY && !allFiles && onAllFiles != null)
+    } ?: initialKey
+
     LaunchedEffect(loaded) {
-        if (!loaded || inputModeManager.inputMode != InputMode.Keyboard) return@LaunchedEffect
+        if (!loaded) return@LaunchedEffect
         if (returnedUri != null && (progress.any { it.uri == returnedUri } || usb.any { it.uri.toString() == returnedUri })) {
             return@LaunchedEffect
         }
@@ -219,26 +249,25 @@ internal fun TvHomeContent(
             settingsTabFocus.requestFocusSafely()
             return@LaunchedEffect
         }
-        val continueIndex = focusedKey?.let { key -> progress.indexOfFirst { it.uri == key } } ?: -1
-        val volumeIndex = focusedKey?.let { key -> usb.indexOfFirst { it.uri.toString() == key } } ?: -1
-        if (continueIndex >= 0 || volumeIndex >= 0 || (focusedKey == TV_ALL_FILES_KEY && !allFiles && onAllFiles != null)) {
-            if (continueIndex >= 0 && continueRowState.layoutInfo.visibleItemsInfo.none { it.index == continueIndex }) {
-                continueRowState.scrollToItem(continueIndex)
-                withFrameNanos { }
-            } else if (volumeIndex >= 0 && sourcesRowState.layoutInfo.visibleItemsInfo.none { it.index == volumeIndex }) {
-                sourcesRowState.scrollToItem(volumeIndex)
-                withFrameNanos { }
-            }
+        val continueIndex = activeFocusKey?.let { key -> progress.indexOfFirst { it.uri == key } } ?: -1
+        val volumeIndex = activeFocusKey?.let { key -> usb.indexOfFirst { it.uri.toString() == key } } ?: -1
+        if (continueIndex >= 0 && continueRowState.layoutInfo.visibleItemsInfo.none { it.index == continueIndex }) {
+            continueRowState.scrollToItem(continueIndex)
+            withFrameNanos { }
+        } else if (volumeIndex >= 0 && sourcesRowState.layoutInfo.visibleItemsInfo.none { it.index == volumeIndex }) {
+            sourcesRowState.scrollToItem(volumeIndex)
+            withFrameNanos { }
+        }
+        if (!targetFocus.tryFocus()) {
+            withFrameNanos { }
             if (!targetFocus.tryFocus()) {
-                withFrameNanos { }
-                if (!targetFocus.tryFocus()) {
-                    focus.requestFocusSafely()
-                }
+                focus.requestFocusSafely()
             }
-        } else {
-            focus.requestFocusSafely()
         }
     }
+
+    val continueIsBottom = progress.isNotEmpty() && usb.isEmpty() && (allFiles || onAllFiles == null)
+    val allFilesIsBottom = !allFiles && onAllFiles != null && usb.isEmpty()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -264,6 +293,7 @@ internal fun TvHomeContent(
                         activeTab = TvTopTab.Home,
                         showBrand = wide,
                         settingsFocus = settingsTabFocus,
+                        downFocus = if (!hasContent && snackbarAction) resolvedSnackbarFocus else null,
                         onClickTab = { tab ->
                             if (tab == TvTopTab.Settings) onSettings()
                         }
@@ -271,135 +301,164 @@ internal fun TvHomeContent(
 
                     Spacer(modifier = Modifier.height(TvSectionSpacing))
 
-                    LazyColumn(
-                        state = listState,
-                        userScrollEnabled = canScroll,
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .focusRequester(focus)
-                            .focusRestorer(),
-                        contentPadding = PaddingValues(bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(TvSectionSpacing)
                     ) {
-                        if (!loaded) return@LazyColumn
+                        val emptyMinHeight = (maxHeight - bottomPadding).coerceAtLeast(0.dp)
+                        LazyColumn(
+                            state = listState,
+                            userScrollEnabled = canScroll,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .focusRequester(focus)
+                                .focusRestorer(),
+                            contentPadding = PaddingValues(bottom = bottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(TvSectionSpacing)
+                        ) {
+                            if (!loaded) return@LazyColumn
 
-                        if (empty) {
-                            item(key = EMPTY, contentType = EMPTY) {
-                                TvEmptyState(
-                                    symbol = R.drawable.ic_usb_large,
-                                    title = stringResource(R.string.usb_empty),
-                                    modifier = Modifier.animateItem(fade, placement, fade)
-                                )
-                            }
-                            return@LazyColumn
-                        }
-
-                        if (progress.isNotEmpty()) {
-                            item(key = "continue", contentType = HEADER) {
-                                Column(modifier = Modifier.animateItem(fade, placement, fade)) {
-                                    Text(
-                                        text = stringResource(R.string.continue_watching),
-                                        style = TvMaterialTheme.typography.titleLarge,
+                            if (empty) {
+                                item(key = EMPTY, contentType = EMPTY) {
+                                    TvEmptyState(
+                                        symbol = R.drawable.ic_usb_large,
+                                        title = stringResource(R.string.usb_empty),
                                         modifier = Modifier
-                                            .padding(start = TvListHorizontalPadding, bottom = SmallSpacing)
-                                            .semantics { heading() }
+                                            .heightIn(min = emptyMinHeight)
+                                            .animateItem(fade, placement, fade)
                                     )
-
-                                    LazyRow(
-                                        state = continueRowState,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .focusRestorer(),
-                                        contentPadding = PaddingValues(horizontal = TvListHorizontalPadding, vertical = SmallSpacing),
-                                        horizontalArrangement = Arrangement.spacedBy(TvContinueCardGap)
-                                    ) {
-                                        itemsIndexed(
-                                            items = progress,
-                                            key = { _, item -> "${item.uri}#${item.size}" }
-                                        ) { _, item ->
-                                            TvContinueCard(
-                                                item = item,
-                                                cardWidth = cardWidth,
-                                                thumbnails = thumbnails,
-                                                thumbnailSize = cardThumbSize,
-                                                onClick = {
-                                                    focusedKey = item.uri
-                                                    onOpen(Screen.Player(item.uri))
-                                                },
-                                                onLongClick = { removeTarget = item },
-                                                modifier = Modifier
-                                                    .then(if (item.uri == focusedKey) Modifier.focusRequester(targetFocus) else Modifier)
-                                                    .onFocusEvent { if (it.hasFocus) focusedKey = item.uri }
-                                            )
-                                        }
-                                    }
                                 }
+                                return@LazyColumn
                             }
-                        }
 
-                        if (sources > 0) {
-                            item(key = "sources", contentType = HEADER) {
-                                Column(
-                                    modifier = Modifier.animateItem(fade, placement, fade),
-                                    verticalArrangement = Arrangement.spacedBy(TvItemSpacing)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.sources),
-                                        style = TvMaterialTheme.typography.titleLarge,
-                                        modifier = Modifier
-                                            .padding(start = TvListHorizontalPadding)
-                                            .semantics { heading() }
-                                    )
-
-                                    if (!allFiles) {
-                                        TvAllFilesCard(
-                                            onClick = onAllFiles?.let { action ->
-                                                {
-                                                    focusedKey = TV_ALL_FILES_KEY
-                                                    action()
-                                                }
-                                            },
+                            if (progress.isNotEmpty()) {
+                                item(key = "continue", contentType = HEADER) {
+                                    Column(modifier = Modifier.animateItem(fade, placement, fade)) {
+                                        Text(
+                                            text = stringResource(R.string.continue_watching),
+                                            style = TvMaterialTheme.typography.titleLarge,
                                             modifier = Modifier
-                                                .padding(horizontal = TvListHorizontalPadding)
-                                                .widthIn(max = TvMaxPaneWidth)
-                                                .fillMaxWidth()
-                                                .then(
-                                                    if (onAllFiles != null) {
-                                                        Modifier
-                                                            .then(if (focusedKey == TV_ALL_FILES_KEY) Modifier.focusRequester(targetFocus) else Modifier)
-                                                            .onFocusEvent { if (it.hasFocus) focusedKey = TV_ALL_FILES_KEY }
-                                                    } else {
-                                                        Modifier
-                                                    }
-                                                )
+                                                .padding(start = TvListHorizontalPadding, bottom = TvHeaderSpacing)
+                                                .semantics { heading() }
                                         )
-                                    }
 
-                                    if (usb.isNotEmpty()) {
                                         LazyRow(
-                                            state = sourcesRowState,
+                                            state = continueRowState,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .focusRestorer(),
                                             contentPadding = PaddingValues(horizontal = TvListHorizontalPadding, vertical = SmallSpacing),
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(TvContinueCardGap)
                                         ) {
                                             itemsIndexed(
-                                                items = usb,
-                                                key = { _, volume -> volume.uri.toString() }
-                                            ) { _, volume ->
-                                                val volumeKey = volume.uri.toString()
-                                                TvVolumeCard(
-                                                    volume = volume,
+                                                items = progress,
+                                                key = { _, item -> "${item.uri}#${item.size}" }
+                                            ) { _, item ->
+                                                TvContinueCard(
+                                                    item = item,
+                                                    cardWidth = cardWidth,
+                                                    thumbnails = thumbnails,
+                                                    thumbnailSize = cardThumbSize,
                                                     onClick = {
-                                                        focusedKey = volumeKey
-                                                        onOpen(Screen.Folder(volumeKey, volume.name))
+                                                        focusedKey = item.uri
+                                                        onOpen(Screen.Player(item.uri))
                                                     },
+                                                    onLongClick = { removeTarget = item },
                                                     modifier = Modifier
-                                                        .then(if (volumeKey == focusedKey) Modifier.focusRequester(targetFocus) else Modifier)
-                                                        .onFocusEvent { if (it.hasFocus) focusedKey = volumeKey }
+                                                        .then(if (item.uri == activeFocusKey) Modifier.focusRequester(targetFocus) else Modifier)
+                                                        .onFocusEvent { if (it.hasFocus) focusedKey = item.uri }
+                                                        .then(
+                                                            if (continueIsBottom && snackbarAction) {
+                                                                Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                                            } else {
+                                                                Modifier
+                                                            }
+                                                        )
                                                 )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (sources > 0) {
+                                item(key = "sources", contentType = HEADER) {
+                                    Column(
+                                        modifier = Modifier.animateItem(fade, placement, fade),
+                                        verticalArrangement = Arrangement.spacedBy(SmallSpacing)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.sources),
+                                            style = TvMaterialTheme.typography.titleLarge,
+                                            modifier = Modifier
+                                                .padding(start = TvListHorizontalPadding)
+                                                .semantics { heading() }
+                                        )
+
+                                        if (!allFiles) {
+                                            TvAllFilesCard(
+                                                onClick = onAllFiles?.let { action ->
+                                                    {
+                                                        focusedKey = TV_ALL_FILES_KEY
+                                                        action()
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .padding(horizontal = TvListHorizontalPadding)
+                                                    .widthIn(max = TvMaxPaneWidth)
+                                                    .fillMaxWidth()
+                                                    .then(
+                                                        if (onAllFiles != null) {
+                                                            Modifier
+                                                                .then(if (activeFocusKey == TV_ALL_FILES_KEY) Modifier.focusRequester(targetFocus) else Modifier)
+                                                                .onFocusEvent { if (it.hasFocus) focusedKey = TV_ALL_FILES_KEY }
+                                                                .then(
+                                                                    if (allFilesIsBottom && snackbarAction) {
+                                                                        Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                                                    } else {
+                                                                        Modifier
+                                                                    }
+                                                                )
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    )
+                                            )
+                                        }
+
+                                        if (usb.isNotEmpty()) {
+                                            LazyRow(
+                                                state = sourcesRowState,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .focusRestorer(),
+                                                contentPadding = PaddingValues(horizontal = TvListHorizontalPadding, vertical = SmallSpacing),
+                                                horizontalArrangement = Arrangement.spacedBy(TvContinueCardGap)
+                                            ) {
+                                                itemsIndexed(
+                                                    items = usb,
+                                                    key = { _, volume -> volume.uri.toString() }
+                                                ) { _, volume ->
+                                                    val volumeKey = volume.uri.toString()
+                                                    TvVolumeCard(
+                                                        volume = volume,
+                                                        onClick = {
+                                                            focusedKey = volumeKey
+                                                            onOpen(Screen.Folder(volumeKey, volume.name))
+                                                        },
+                                                        modifier = Modifier
+                                                            .then(if (volumeKey == activeFocusKey) Modifier.focusRequester(targetFocus) else Modifier)
+                                                            .onFocusEvent { if (it.hasFocus) focusedKey = volumeKey }
+                                                            .then(
+                                                                if (snackbarAction) {
+                                                                    Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                                                } else {
+                                                                    Modifier
+                                                                }
+                                                            )
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -414,7 +473,15 @@ internal fun TvHomeContent(
                         .align(Alignment.BottomEnd)
                         .onSizeChanged { snackbarHeight = it.height }
                 ) {
-                    snackbarHost()
+                    if (snackbarHostState != null) {
+                        TvSnackbarHost(
+                            hostState = snackbarHostState,
+                            actionFocus = resolvedSnackbarFocus,
+                            upFocus = if (hasContent) focus else settingsTabFocus
+                        )
+                    } else {
+                        snackbarHost()
+                    }
                 }
             }
         }
@@ -422,29 +489,13 @@ internal fun TvHomeContent(
 
     removeTarget?.let { target ->
         val title = remember(target.uri) { target.uri.toUri().fileName }
-        AlertDialog(
-            onDismissRequest = { removeTarget = null },
-            title = { androidx.compose.material3.Text(text = stringResource(R.string.remove_named, title)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onForget(target.uri)
-                        removeTarget = null
-                    },
-                    shapes = M3ButtonDefaults.shapes()
-                ) {
-                    androidx.compose.material3.Text(text = stringResource(R.string.ok))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { removeTarget = null },
-                    shapes = M3ButtonDefaults.shapes()
-                ) {
-                    androidx.compose.material3.Text(text = stringResource(R.string.cancel))
-                }
-            },
-            properties = dialogProperties()
+        TvConfirmRemoveDialog(
+            title = stringResource(R.string.remove_named, title),
+            onDismiss = { removeTarget = null },
+            onConfirm = {
+                onForget(target.uri)
+                removeTarget = null
+            }
         )
     }
 }
@@ -486,7 +537,7 @@ private fun TvContinueCard(
                     .aspectRatio(CardDefaults.HorizontalImageAspectRatio)
                     .semantics { contentDescription = cardDescription },
                 shape = CardDefaults.shape(shape = TvMaterialTheme.shapes.medium),
-                scale = CardDefaults.scale(focusedScale = 1.06f),
+                scale = CardDefaults.scale(focusedScale = 1.05f),
                 border = CardDefaults.border(
                     focusedBorder = Border(
                         border = BorderStroke(2.dp, TvMaterialTheme.colorScheme.inverseSurface),
@@ -507,10 +558,10 @@ private fun TvContinueCard(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(28.dp)
+                                .height(24.dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
                                     )
                                 )
                         )
@@ -543,7 +594,7 @@ private fun TvContinueCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp)
+                    .padding(top = 8.dp)
             )
         },
         subtitle = {
@@ -584,7 +635,7 @@ private fun TvVolumeCard(
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(TvItemSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -616,6 +667,8 @@ internal fun TvFolderContent(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     progress: Map<Pair<String, Long>, Playback>,
+    snackbarHostState: SnackbarHostState?,
+    snackbarFocus: FocusRequester?,
     snackbarHost: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -628,7 +681,23 @@ internal fun TvFolderContent(
     val canScroll by remember(listState) {
         derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
     }
+    val backFocus = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
+    val localSnackbarFocus = remember { FocusRequester() }
+    val resolvedSnackbarFocus = snackbarFocus ?: localSnackbarFocus
+    val snackbarAction = snackbarHostState?.currentSnackbarData?.visuals?.actionLabel != null
     var snackbarHeight by remember { mutableIntStateOf(0) }
+    val entries = (listing as? Listing.Loaded)?.entries
+    val lastFocusableIndex = entries?.indexOfLast { it.kind != Kind.File } ?: -1
+    val hasContent = lastFocusableIndex >= 0 || listing is Listing.Failed
+
+    LaunchedEffect(listing) {
+        when (listing) {
+            Listing.Failed -> retryFocus.requestFocusSafely()
+            is Listing.Loaded if lastFocusableIndex < 0 -> backFocus.requestFocusSafely()
+            else -> Unit
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -658,8 +727,18 @@ internal fun TvFolderContent(
                     ) {
                         IconButton(
                             onClick = onBack,
-                            modifier = Modifier.size(TvMinTouchTarget),
-                            colors = tvIconButtonColors()
+                            modifier = Modifier
+                                .size(TvMinTouchTarget)
+                                .focusRequester(backFocus)
+                                .then(
+                                    if (!hasContent && snackbarAction) {
+                                        Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            colors = tvIconButtonColors(),
+                            scale = TvIconButtonScale
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_arrow_back),
@@ -671,21 +750,35 @@ internal fun TvFolderContent(
                             style = TvMaterialTheme.typography.headlineMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() }
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { heading() }
                         )
+                        if (wide) {
+                            TvBrandBadge()
+                        }
                     }
 
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.TopStart
                     ) {
+                        val emptyMinHeight = (maxHeight - SmallSpacing - bottomPadding).coerceAtLeast(0.dp)
                         LazyColumn(
                             state = listState,
                             userScrollEnabled = canScroll,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = TvMaxFolderWidth)
+                                .then(
+                                    if (listing is Listing.Loaded && listing.entries.isNotEmpty()) {
+                                        Modifier.widthIn(max = TvMaxFolderWidth)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .fillMaxWidth()
+                                .fillMaxHeight()
                                 .focusRequester(focus)
                                 .focusRestorer(),
                             contentPadding = PaddingValues(
@@ -702,12 +795,24 @@ internal fun TvFolderContent(
                                     TvEmptyState(
                                         symbol = R.drawable.ic_warning_large,
                                         title = stringResource(R.string.folder_failed),
-                                        modifier = Modifier.animateItem(fade, placement, fade)
+                                        modifier = Modifier
+                                            .heightIn(min = emptyMinHeight)
+                                            .animateItem(fade, placement, fade)
                                     ) {
                                         Button(
                                             onClick = onRetry,
-                                            modifier = Modifier.heightIn(min = TvMinTouchTarget),
-                                            colors = tvPrimaryButtonColors()
+                                            modifier = Modifier
+                                                .heightIn(min = TvMinTouchTarget)
+                                                .focusRequester(retryFocus)
+                                                .then(
+                                                    if (snackbarAction) {
+                                                        Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                ),
+                                            colors = tvPrimaryButtonColors(),
+                                            scale = TvButtonScale
                                         ) {
                                             Text(text = stringResource(R.string.try_again))
                                         }
@@ -717,14 +822,16 @@ internal fun TvFolderContent(
                                     TvEmptyState(
                                         symbol = R.drawable.ic_folder_large,
                                         title = stringResource(R.string.folder_empty),
-                                        modifier = Modifier.animateItem(fade, placement, fade)
+                                        modifier = Modifier
+                                            .heightIn(min = emptyMinHeight)
+                                            .animateItem(fade, placement, fade)
                                     )
                                 }
                                 is Listing.Loaded -> itemsIndexed(
                                     items = current.entries,
                                     key = { _, entry -> entry.uri.toString() },
                                     contentType = { _, entry -> entry.kind }
-                                ) { _, entry ->
+                                ) { index, entry ->
                                     val itemKey = entry.uri.toString()
                                     val saved = if (entry.kind == Kind.Video) progress[itemKey to entry.size] else null
                                     val onClick: (() -> Unit)? = when (entry.kind) {
@@ -756,6 +863,13 @@ internal fun TvFolderContent(
                                                     Modifier
                                                         .then(if (itemKey == focusedKey) Modifier.focusRequester(targetFocus) else Modifier)
                                                         .onFocusEvent { if (it.hasFocus) onFocusedKeyChange(itemKey) }
+                                                        .then(
+                                                            if (index == lastFocusableIndex && snackbarAction) {
+                                                                Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                                            } else {
+                                                                Modifier
+                                                            }
+                                                        )
                                                 } else {
                                                     Modifier
                                                 }
@@ -781,7 +895,19 @@ internal fun TvFolderContent(
                         .align(Alignment.BottomEnd)
                         .onSizeChanged { snackbarHeight = it.height }
                 ) {
-                    snackbarHost()
+                    if (snackbarHostState != null) {
+                        TvSnackbarHost(
+                            hostState = snackbarHostState,
+                            actionFocus = resolvedSnackbarFocus,
+                            upFocus = when {
+                                listing is Listing.Failed -> retryFocus
+                                hasContent -> focus
+                                else -> backFocus
+                            }
+                        )
+                    } else {
+                        snackbarHost()
+                    }
                 }
             }
         }
@@ -833,8 +959,21 @@ private fun TvEntryRow(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .height(18.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
                         .height(TvProgressBarHeight)
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .clip(TvMaterialTheme.shapes.extraSmall)
+                        .background(Color.White.copy(alpha = 0.35f))
                 ) {
                     Box(
                         modifier = Modifier
@@ -858,6 +997,7 @@ private fun TvEntryRow(
             },
             supportingContent = supportingText?.let { text -> { Text(text = text) } },
             colors = tvCardColors(),
+            scale = TvCardScale,
             shape = ListItemDefaults.shape(shape = TvMaterialTheme.shapes.medium)
         )
     } else {
@@ -873,11 +1013,11 @@ private fun TvEntryRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 leading()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = entry.name,
                         style = TvMaterialTheme.typography.titleMedium,
@@ -887,7 +1027,7 @@ private fun TvEntryRow(
                     if (supportingText != null) {
                         Text(
                             text = supportingText,
-                            style = TvMaterialTheme.typography.bodyMedium,
+                            style = TvMaterialTheme.typography.bodySmall,
                             color = TvMaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -905,6 +1045,8 @@ internal fun TvSettingsContent(
     onBack: () -> Unit,
     onSubtitles: (() -> Unit)?,
     onTheme: () -> Unit,
+    snackbarHostState: SnackbarHostState?,
+    snackbarFocus: FocusRequester?,
     snackbarHost: @Composable () -> Unit
 ) {
     val motion = MaterialTheme.motionScheme
@@ -913,9 +1055,17 @@ internal fun TvSettingsContent(
     val canScroll by remember(listState) {
         derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
     }
+    val localSnackbarFocus = remember { FocusRequester() }
+    val resolvedSnackbarFocus = snackbarFocus ?: localSnackbarFocus
+    val extraThemeFocus = remember { FocusRequester() }
+    val themeFocus = if (onSubtitles == null) focus else extraThemeFocus
+    val snackbarAction = snackbarHostState?.currentSnackbarData?.visuals?.actionLabel != null
     var snackbarHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    rememberInitialFocus(true, focus)
+
+    LaunchedEffect(Unit) {
+        focus.requestFocusSafely()
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -992,6 +1142,7 @@ internal fun TvSettingsContent(
                                         headlineContent = { Text(text = stringResource(R.string.subtitles)) },
                                         trailingContent = { Text(text = stringResource(R.string.subtitle_size_and_style)) },
                                         colors = tvCardColors(),
+                                        scale = TvCardScale,
                                         shape = ListItemDefaults.shape(shape = TvMaterialTheme.shapes.medium)
                                     )
                                 }
@@ -1011,11 +1162,19 @@ internal fun TvSettingsContent(
                                     onClick = onTheme,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .then(if (onSubtitles == null) Modifier.focusRequester(focus) else Modifier)
+                                        .focusRequester(themeFocus)
+                                        .then(
+                                            if (snackbarAction) {
+                                                Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .animateItem(fade, placement, fade),
                                     headlineContent = { Text(text = stringResource(R.string.theme)) },
                                     trailingContent = { Text(text = stringResource(themeMode.labelRes)) },
                                     colors = tvCardColors(),
+                                    scale = TvCardScale,
                                     shape = ListItemDefaults.shape(shape = TvMaterialTheme.shapes.medium)
                                 )
                             }
@@ -1028,7 +1187,241 @@ internal fun TvSettingsContent(
                         .align(Alignment.BottomEnd)
                         .onSizeChanged { snackbarHeight = it.height }
                 ) {
-                    snackbarHost()
+                    if (snackbarHostState != null) {
+                        TvSnackbarHost(
+                            hostState = snackbarHostState,
+                            actionFocus = resolvedSnackbarFocus,
+                            upFocus = themeFocus
+                        )
+                    } else {
+                        snackbarHost()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvSnackbarHost(
+    hostState: SnackbarHostState,
+    actionFocus: FocusRequester,
+    upFocus: FocusRequester
+) {
+    SnackbarHost(hostState = hostState) { data ->
+        val actionLabel = data.visuals.actionLabel
+        Surface(
+            modifier = Modifier.widthIn(max = TvMaxPaneWidth),
+            shape = TvMaterialTheme.shapes.medium,
+            colors = SurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = TvMaterialTheme.colorScheme.onSurface
+            ),
+            border = Border(
+                border = BorderStroke(1.dp, TvMaterialTheme.colorScheme.borderVariant),
+                shape = TvMaterialTheme.shapes.medium
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = TvMinTouchTarget)
+                    .padding(
+                        start = 16.dp,
+                        top = 8.dp,
+                        end = if (actionLabel != null) 8.dp else 16.dp,
+                        bottom = 8.dp
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(TvItemSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = data.visuals.message,
+                    style = TvMaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (actionLabel != null) {
+                    Button(
+                        onClick = { data.performAction() },
+                        modifier = Modifier
+                            .heightIn(min = TvMinTouchTarget)
+                            .focusRequester(actionFocus)
+                            .focusProperties { up = upFocus },
+                        colors = tvPrimaryButtonColors(),
+                        scale = TvButtonScale
+                    ) {
+                        Text(text = actionLabel, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun <T> TvOptionDialog(
+    title: String,
+    options: List<T>,
+    current: T,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+    label: @Composable (T) -> String,
+    extraActionLabel: String? = null,
+    extraActionEnabled: Boolean = true,
+    onExtraAction: (() -> Unit)? = null
+) {
+    val focus = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    val focusedIndex = options.indexOf(current).takeIf { it >= 0 } ?: 0
+
+    Dialog(onDismissRequest = onDismiss, properties = dialogProperties()) {
+        val windowInfo = LocalWindowInfo.current
+        LaunchedEffect(Unit) { focus.requestFocusSafely() }
+        LaunchedEffect(windowInfo.isWindowFocused) {
+            if (windowInfo.isWindowFocused) focus.requestFocusSafely()
+        }
+        Surface(
+            modifier = Modifier.widthIn(min = TvDialogMinWidth, max = TvDialogMaxWidth),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = SurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = TvMaterialTheme.colorScheme.onSurface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(TvDialogPadding),
+                verticalArrangement = Arrangement.spacedBy(TvListHorizontalPadding)
+            ) {
+                Text(
+                    text = title,
+                    style = TvMaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() }
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(scrollState, enabled = scrollState.canScrollForward || scrollState.canScrollBackward)
+                        .padding(vertical = 4.dp)
+                        .selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(SmallSpacing)
+                ) {
+                    options.forEachIndexed { index, option ->
+                        val selected = option == current
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val focused by interactionSource.collectIsFocusedAsState()
+                        ListItem(
+                            selected = selected,
+                            onClick = { onSelect(option) },
+                            interactionSource = interactionSource,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (index == focusedIndex) Modifier.focusRequester(focus) else Modifier),
+                            leadingContent = {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = null,
+                                    colors = tvRadioButtonColors(focused = focused)
+                                )
+                            },
+                            headlineContent = { Text(text = label(option)) },
+                            colors = tvDialogOptionColors(),
+                            scale = TvCardScale,
+                            shape = ListItemDefaults.shape(shape = TvMaterialTheme.shapes.medium)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(TvItemSpacing, Alignment.End)
+                ) {
+                    if (extraActionLabel != null && onExtraAction != null) {
+                        OutlinedButton(
+                            onClick = onExtraAction,
+                            enabled = extraActionEnabled,
+                            modifier = Modifier.heightIn(min = TvMinTouchTarget),
+                            colors = tvOutlinedButtonColors(),
+                            border = tvOutlinedButtonBorder(),
+                            scale = TvOutlinedButtonScale
+                        ) {
+                            Text(text = extraActionLabel)
+                        }
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .heightIn(min = TvMinTouchTarget)
+                            .then(if (options.isEmpty()) Modifier.focusRequester(focus) else Modifier),
+                        colors = tvPrimaryButtonColors(),
+                        scale = TvButtonScale
+                    ) {
+                        Text(text = stringResource(R.string.ok))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvConfirmRemoveDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val focus = remember { FocusRequester() }
+
+    Dialog(onDismissRequest = onDismiss, properties = dialogProperties()) {
+        val windowInfo = LocalWindowInfo.current
+        LaunchedEffect(Unit) { focus.requestFocusSafely() }
+        LaunchedEffect(windowInfo.isWindowFocused) {
+            if (windowInfo.isWindowFocused) focus.requestFocusSafely()
+        }
+        Surface(
+            modifier = Modifier.widthIn(min = TvDialogMinWidth, max = TvDialogMaxWidth),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = SurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = TvMaterialTheme.colorScheme.onSurface
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(TvDialogPadding),
+                verticalArrangement = Arrangement.spacedBy(TvListHorizontalPadding)
+            ) {
+                Text(
+                    text = title,
+                    style = TvMaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(TvItemSpacing, Alignment.End)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = TvMinTouchTarget),
+                        colors = tvOutlinedButtonColors(),
+                        border = tvOutlinedButtonBorder(),
+                        scale = TvOutlinedButtonScale
+                    ) {
+                        Text(text = stringResource(R.string.cancel))
+                    }
+                    Button(
+                        onClick = onConfirm,
+                        modifier = Modifier
+                            .heightIn(min = TvMinTouchTarget)
+                            .focusRequester(focus),
+                        colors = tvPrimaryButtonColors(),
+                        scale = TvButtonScale
+                    ) {
+                        Text(text = stringResource(R.string.ok))
+                    }
                 }
             }
         }
@@ -1040,6 +1433,7 @@ private fun TvTopBar(
     activeTab: TvTopTab,
     showBrand: Boolean,
     settingsFocus: FocusRequester? = null,
+    downFocus: FocusRequester? = null,
     onClickTab: (TvTopTab) -> Unit
 ) {
     var focusedTab by remember(activeTab) { mutableStateOf(activeTab) }
@@ -1089,6 +1483,7 @@ private fun TvTopBar(
                     modifier = Modifier
                         .heightIn(min = TvMinTouchTarget)
                         .then(if (tab == TvTopTab.Settings && settingsFocus != null) Modifier.focusRequester(settingsFocus) else Modifier)
+                        .then(if (downFocus != null) Modifier.focusProperties { down = downFocus } else Modifier)
                 ) {
                     Text(
                         text = stringResource(tab.labelRes),
@@ -1101,19 +1496,26 @@ private fun TvTopBar(
 
         if (showBrand) {
             Spacer(modifier = Modifier.weight(1f))
-            Icon(
-                painter = painterResource(R.drawable.ic_play_circle),
-                contentDescription = null,
-                tint = TvMaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(TvBrandIconSize)
-            )
-            Spacer(modifier = Modifier.width(SmallSpacing))
-            Text(
-                text = stringResource(R.string.app_name),
-                style = TvMaterialTheme.typography.titleMedium,
-                color = TvMaterialTheme.colorScheme.onSurfaceVariant
-            )
+            TvBrandBadge()
         }
+    }
+}
+
+@Composable
+private fun TvBrandBadge() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painter = painterResource(R.drawable.ic_play_circle),
+            contentDescription = null,
+            tint = TvMaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(TvBrandIconSize)
+        )
+        Spacer(modifier = Modifier.width(SmallSpacing))
+        Text(
+            text = stringResource(R.string.app_name),
+            style = TvMaterialTheme.typography.titleMedium,
+            color = TvMaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -1145,6 +1547,7 @@ private fun TvAllFilesCard(onClick: (() -> Unit)?, modifier: Modifier = Modifier
             headlineContent = { Text(text = stringResource(R.string.all_files_access)) },
             supportingContent = { Text(text = description) },
             colors = tvCardColors(),
+            scale = TvCardScale,
             shape = ListItemDefaults.shape(shape = TvMaterialTheme.shapes.medium)
         )
     } else {
@@ -1159,8 +1562,8 @@ private fun TvAllFilesCard(onClick: (() -> Unit)?, modifier: Modifier = Modifier
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -1168,14 +1571,14 @@ private fun TvAllFilesCard(onClick: (() -> Unit)?, modifier: Modifier = Modifier
                     contentDescription = null,
                     tint = TvMaterialTheme.colorScheme.error
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.all_files_access),
                         style = TvMaterialTheme.typography.titleMedium
                     )
                     Text(
                         text = description,
-                        style = TvMaterialTheme.typography.bodyMedium,
+                        style = TvMaterialTheme.typography.bodySmall,
                         color = TvMaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1231,7 +1634,7 @@ private fun TvSectionHeader(text: String, modifier: Modifier = Modifier) {
         style = TvMaterialTheme.typography.labelLarge,
         color = TvMaterialTheme.colorScheme.primary,
         modifier = modifier
-            .padding(bottom = 4.dp)
+            .padding(bottom = TvHeaderSpacing)
             .semantics { heading() }
     )
 }
@@ -1246,7 +1649,7 @@ private fun TvEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 48.dp),
+            .padding(horizontal = 16.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(SmallSpacing, Alignment.CenterVertically)
     ) {
@@ -1277,6 +1680,18 @@ private fun tvCardColors(): ListItemColors = ListItemDefaults.colors(
 )
 
 @Composable
+private fun tvDialogOptionColors(): ListItemColors = ListItemDefaults.colors(
+    containerColor = Color.Transparent,
+    contentColor = TvMaterialTheme.colorScheme.onSurface,
+    focusedContainerColor = TvMaterialTheme.colorScheme.inverseSurface,
+    focusedContentColor = TvMaterialTheme.colorScheme.inverseOnSurface,
+    selectedContainerColor = Color.Transparent,
+    selectedContentColor = TvMaterialTheme.colorScheme.onSurface,
+    focusedSelectedContainerColor = TvMaterialTheme.colorScheme.inverseSurface,
+    focusedSelectedContentColor = TvMaterialTheme.colorScheme.inverseOnSurface
+)
+
+@Composable
 private fun tvPrimaryButtonColors(): ButtonColors = ButtonDefaults.colors(
     containerColor = TvMaterialTheme.colorScheme.secondaryContainer,
     contentColor = TvMaterialTheme.colorScheme.onSecondaryContainer,
@@ -1284,6 +1699,34 @@ private fun tvPrimaryButtonColors(): ButtonColors = ButtonDefaults.colors(
     focusedContentColor = TvMaterialTheme.colorScheme.inverseOnSurface,
     pressedContainerColor = TvMaterialTheme.colorScheme.inverseSurface,
     pressedContentColor = TvMaterialTheme.colorScheme.inverseOnSurface
+)
+
+@Composable
+private fun tvOutlinedButtonColors(): ButtonColors = OutlinedButtonDefaults.colors(
+    containerColor = Color.Transparent,
+    contentColor = TvMaterialTheme.colorScheme.onSurface,
+    focusedContainerColor = TvMaterialTheme.colorScheme.inverseSurface,
+    focusedContentColor = TvMaterialTheme.colorScheme.inverseOnSurface,
+    pressedContainerColor = TvMaterialTheme.colorScheme.inverseSurface,
+    pressedContentColor = TvMaterialTheme.colorScheme.inverseOnSurface
+)
+
+@Composable
+private fun tvOutlinedButtonBorder() = OutlinedButtonDefaults.border(
+    border = Border(
+        border = BorderStroke(1.dp, TvMaterialTheme.colorScheme.border),
+        shape = CircleShape
+    ),
+    focusedBorder = Border.None
+)
+
+// Explicit colors also bypass tv-material 1.1.0 ColorScheme.defaultRadioButtonColorsCached across theme switches.
+@Composable
+private fun tvRadioButtonColors(focused: Boolean) = RadioButtonDefaults.colors(
+    selectedColor = if (focused) TvMaterialTheme.colorScheme.inverseOnSurface else TvMaterialTheme.colorScheme.primary,
+    unselectedColor = if (focused) TvMaterialTheme.colorScheme.inverseOnSurface else TvMaterialTheme.colorScheme.onSurfaceVariant,
+    disabledSelectedColor = TvMaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+    disabledUnselectedColor = TvMaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
 )
 
 @Composable

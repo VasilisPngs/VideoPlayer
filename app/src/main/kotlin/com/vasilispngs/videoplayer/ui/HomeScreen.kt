@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
@@ -77,6 +78,7 @@ fun HomeScreen(
     focus: FocusRequester = remember { FocusRequester() },
     returnedUri: String? = null,
     onReturnedUriConsumed: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {}
@@ -103,6 +105,7 @@ fun HomeScreen(
         onForget = viewModel::forgetPlayback,
         returnedUri = returnedUri,
         onReturnedUriConsumed = onReturnedUriConsumed,
+        snackbarHostState = snackbarHostState,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost
@@ -124,6 +127,7 @@ internal fun HomeContent(
     onForget: (String) -> Unit = {},
     returnedUri: String? = null,
     onReturnedUriConsumed: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
@@ -145,6 +149,8 @@ internal fun HomeContent(
             onForget = onForget,
             returnedUri = returnedUri,
             onReturnedUriConsumed = onReturnedUriConsumed,
+            snackbarHostState = snackbarHostState,
+            snackbarFocus = snackbarFocus,
             snackbarHost = snackbarHost
         )
         return

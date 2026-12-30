@@ -764,37 +764,69 @@ internal fun PlayerContent(
     }
 
     when (menu) {
-        Menu.Audio -> OptionDialog<Tracks.Group?>(
-            title = stringResource(R.string.audio),
-            options = tracks.audio,
-            current = tracks.audio.firstOrNull(Tracks.Group::isSelected),
-            onDismiss = { menu = null },
-            onSelect = { group -> group?.let(onSelectAudio) },
-            label = { group -> group?.let { trackName(it) }.orEmpty() }
-        )
+        Menu.Audio -> {
+            val current = tracks.audio.firstOrNull(Tracks.Group::isSelected)
+            if (television) {
+                TvOptionDialog<Tracks.Group?>(
+                    title = stringResource(R.string.audio),
+                    options = tracks.audio,
+                    current = current,
+                    onDismiss = { menu = null },
+                    onSelect = { group -> group?.let(onSelectAudio) },
+                    label = { group -> group?.let { trackName(it) }.orEmpty() }
+                )
+            } else {
+                OptionDialog<Tracks.Group?>(
+                    title = stringResource(R.string.audio),
+                    options = tracks.audio,
+                    current = current,
+                    onDismiss = { menu = null },
+                    onSelect = { group -> group?.let(onSelectAudio) },
+                    label = { group -> group?.let { trackName(it) }.orEmpty() }
+                )
+            }
+        }
         Menu.Subtitles -> {
             val current = tracks.text.firstOrNull(Tracks.Group::isSelected)
-            OptionDialog<Tracks.Group?>(
-                title = stringResource(R.string.subtitles),
-                options = listOf(null) + tracks.text,
-                current = current,
-                onDismiss = { menu = null },
-                onSelect = onSelectText,
-                label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
-                extraButton = {
-                    TextButton(
-                        onClick = {
-                            menu = null
-                            controls = false
-                            syncing = true
-                        },
-                        enabled = current != null,
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Text(text = stringResource(R.string.subtitle_sync))
+            if (television) {
+                TvOptionDialog<Tracks.Group?>(
+                    title = stringResource(R.string.subtitles),
+                    options = listOf(null) + tracks.text,
+                    current = current,
+                    onDismiss = { menu = null },
+                    onSelect = onSelectText,
+                    label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
+                    extraActionLabel = stringResource(R.string.subtitle_sync),
+                    extraActionEnabled = current != null,
+                    onExtraAction = {
+                        menu = null
+                        controls = false
+                        syncing = true
                     }
-                }
-            )
+                )
+            } else {
+                OptionDialog<Tracks.Group?>(
+                    title = stringResource(R.string.subtitles),
+                    options = listOf(null) + tracks.text,
+                    current = current,
+                    onDismiss = { menu = null },
+                    onSelect = onSelectText,
+                    label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
+                    extraButton = {
+                        TextButton(
+                            onClick = {
+                                menu = null
+                                controls = false
+                                syncing = true
+                            },
+                            enabled = current != null,
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Text(text = stringResource(R.string.subtitle_sync))
+                        }
+                    }
+                )
+            }
         }
         null -> Unit
     }
