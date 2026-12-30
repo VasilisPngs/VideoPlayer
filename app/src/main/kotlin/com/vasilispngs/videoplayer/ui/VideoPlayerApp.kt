@@ -8,6 +8,9 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,14 +18,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
@@ -69,6 +70,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
@@ -132,9 +134,9 @@ private val MaxListWidth = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
 internal val SmallSpacing = 8.dp
 private val HeaderSpacing = 20.dp
 private val EmptyPadding = 48.dp
-private val EmptyIconSize = 48.dp
-private val TvOverscanHorizontal = 48.dp
-private val TvOverscanVertical = 27.dp
+internal val EmptyIconSize = 48.dp
+internal val TvOverscanHorizontal = 48.dp
+internal val TvOverscanVertical = 27.dp
 private val DialogBlurRadius = 15.dp
 private const val BLURRED_SCRIM_ALPHA = 0.2f
 internal const val TABULAR_FIGURES = "tnum"
@@ -216,7 +218,6 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
         if (result == SnackbarResult.ActionPerformed) onUpdateApp()
     }
 
-    val snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null
     var returnedUri by rememberSaveable { mutableStateOf<String?>(null) }
     val open: (Screen) -> Unit = { screen ->
         if (backStack.last() != screen) {
@@ -236,6 +237,9 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     val consumeReturnedUri: () -> Unit = { returnedUri = null }
     val density = LocalDensity.current
     val scrimColor = HorizontalSharedAxisNavigationTransitions.scrimColor
+    val television = isTelevision()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val latestThemeMode by rememberUpdatedState(themeMode)
     NavDisplay(
         backStack = backStack,
         modifier = modifier,
@@ -244,8 +248,12 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator()
         ),
-        transitionSpec = { HorizontalSharedAxisNavigationTransitions.forwardTransform() },
-        popTransitionSpec = { HorizontalSharedAxisNavigationTransitions.backwardTransform() },
+        transitionSpec = {
+            if (television) fadeIn(fade) togetherWith fadeOut(fade) else HorizontalSharedAxisNavigationTransitions.forwardTransform()
+        },
+        popTransitionSpec = {
+            if (television) fadeIn(fade) togetherWith fadeOut(fade) else HorizontalSharedAxisNavigationTransitions.backwardTransform()
+        },
         predictivePopTransformSpec = { backEvent ->
             HorizontalSharedAxisNavigationTransitions.predictiveBackTransform(backEvent, density, scrimColor)
         },
@@ -259,9 +267,9 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     returnedUri = returnedUri,
                     onReturnedUriConsumed = consumeReturnedUri,
                     snackbarFocus = snackbarFocus,
-                    snackbarAction = snackbarAction,
+                    snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null,
                     snackbarHost = {
-                        if (current == Screen.Home) {
+                        if (backStack.last() == Screen.Home) {
                             SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
                         }
                     }
@@ -270,10 +278,10 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
             entry<Screen.Settings> {
                 SettingsScreen(
                     viewModel = viewModel,
-                    themeMode = themeMode,
+                    themeMode = latestThemeMode,
                     onBack = { pop(Screen.Settings) },
                     snackbarHost = {
-                        if (current == Screen.Settings) {
+                        if (backStack.last() == Screen.Settings) {
                             SnackbarHost(hostState = snackbarHostState)
                         }
                     }
@@ -290,9 +298,9 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     returnedUri = returnedUri,
                     onReturnedUriConsumed = consumeReturnedUri,
                     snackbarFocus = snackbarFocus,
-                    snackbarAction = snackbarAction,
+                    snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null,
                     snackbarHost = {
-                        if (current == key) {
+                        if (backStack.last() == key) {
                             SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
                         }
                     }
@@ -336,10 +344,9 @@ internal fun ListScreen(
     } else {
         CompactMargin
     }
-    val overscan = tvOverscan()
     val (scrollBehavior, canScroll) = rememberCollapsibleScrollBehavior(listState, barState)
     val reveal = rememberTopReveal(listState, barState)
-    val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+    val contentInsets = ScaffoldDefaults.contentWindowInsets
     var snackbarHeight by remember { mutableIntStateOf(0) }
     BoxWithConstraints {
         val layoutDirection = LocalLayoutDirection.current
@@ -368,7 +375,6 @@ internal fun ListScreen(
                     },
                     actions = actions,
                     windowInsets = TopAppBarDefaults.windowInsets
-                        .add(overscan.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                         .add(WindowInsets(left = barSidePadding, right = barSidePadding)),
                     scrollBehavior = scrollBehavior
                 )
@@ -568,7 +574,7 @@ internal fun <T> OptionDialog(
 }
 
 @Composable
-private fun dialogProperties() = DialogProperties(
+internal fun dialogProperties() = DialogProperties(
     blurBehindRadius = DialogBlurRadius,
     scrimAlpha = if (LocalWindowInfo.current.isCrossWindowBlurEnabled) BLURRED_SCRIM_ALPHA else ScrimDefaults.color.alpha
 )

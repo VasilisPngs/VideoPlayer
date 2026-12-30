@@ -2,6 +2,7 @@
 
 package com.vasilispngs.videoplayer.ui
 
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Looper
 import android.os.SystemClock
@@ -29,12 +30,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -97,7 +100,13 @@ class AccessibilityTest {
             )
         }
         checkLightAndDark("settings")
-        compose.onNodeWithText(string(R.string.theme)).performClick()
+        val themeNode = compose.onNodeWithText(string(R.string.theme))
+        if (compose.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
+            themeNode.performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+        } else {
+            themeNode.performClick()
+        }
         checkLightAndDark("settings_theme")
     }
 

@@ -126,9 +126,29 @@ internal fun HomeContent(
     onReturnedUriConsumed: () -> Unit = {},
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    television: Boolean = isTelevision()
 ) {
     val loaded = volumes != null && inProgress != null
+    ReportDrawnWhen { loaded }
+    if (television) {
+        TvHomeContent(
+            volumes = volumes,
+            inProgress = inProgress,
+            allFiles = allFiles,
+            onAllFiles = onAllFiles,
+            thumbnails = thumbnails,
+            listState = listState,
+            focus = focus,
+            onOpen = onOpen,
+            onSettings = onSettings,
+            onForget = onForget,
+            returnedUri = returnedUri,
+            onReturnedUriConsumed = onReturnedUriConsumed,
+            snackbarHost = snackbarHost
+        )
+        return
+    }
     val progress = inProgress.orEmpty()
     val usb = volumes.orEmpty()
     val warning = if (allFiles) 0 else 1
@@ -212,8 +232,6 @@ internal fun HomeContent(
             focus.requestFocus()
         }
     }
-
-    ReportDrawnWhen { loaded }
 
     ListScreen(
         title = stringResource(R.string.app_name),

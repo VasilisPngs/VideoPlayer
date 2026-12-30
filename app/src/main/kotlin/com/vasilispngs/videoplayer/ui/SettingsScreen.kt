@@ -70,50 +70,64 @@ internal fun SettingsContent(
     onBack: () -> Unit = {},
     onSubtitles: (() -> Unit)?,
     onThemeMode: (ThemeMode) -> Unit,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    television: Boolean = isTelevision()
 ) {
     var themeDialog by rememberSaveable { mutableStateOf(false) }
-    val motion = MaterialTheme.motionScheme
-    val fade = motion.defaultEffectsSpec<Float>()
-    val placement = motion.defaultSpatialSpec<IntOffset>()
-    rememberInitialFocus(true, focus)
 
-    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = onBack, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, _, nestedScroll, canScroll, reveal ->
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = canScroll,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (nestedScroll != null) Modifier.nestedScroll(nestedScroll) else Modifier)
-                .focusRequester(focus)
-                .focusRestorer(),
-            contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-        ) {
-            if (onSubtitles != null) {
-                item(key = "playback", contentType = HEADER) {
-                    SectionHeader(text = stringResource(R.string.playback), modifier = Modifier.animateItem(fade, placement, fade))
+    if (television) {
+        TvSettingsContent(
+            themeMode = themeMode,
+            listState = listState,
+            focus = focus,
+            onBack = onBack,
+            onSubtitles = onSubtitles,
+            onTheme = { themeDialog = true },
+            snackbarHost = snackbarHost
+        )
+    } else {
+        val motion = MaterialTheme.motionScheme
+        val fade = motion.defaultEffectsSpec<Float>()
+        val placement = motion.defaultSpatialSpec<IntOffset>()
+        rememberInitialFocus(true, focus)
+
+        ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = onBack, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, _, nestedScroll, canScroll, reveal ->
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = canScroll,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (nestedScroll != null) Modifier.nestedScroll(nestedScroll) else Modifier)
+                    .focusRequester(focus)
+                    .focusRestorer(),
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+            ) {
+                if (onSubtitles != null) {
+                    item(key = "playback", contentType = HEADER) {
+                        SectionHeader(text = stringResource(R.string.playback), modifier = Modifier.animateItem(fade, placement, fade))
+                    }
+                    item(key = "subtitles", contentType = ROW) {
+                        ValueItem(
+                            title = R.string.subtitles,
+                            value = stringResource(R.string.subtitle_size_and_style),
+                            onClick = onSubtitles,
+                            modifier = reveal.modifier.animateItem(fade, placement, fade)
+                        )
+                    }
                 }
-                item(key = "subtitles", contentType = ROW) {
+
+                item(key = "appearance", contentType = HEADER) {
+                    SectionHeader(text = stringResource(R.string.appearance), modifier = Modifier.animateItem(fade, placement, fade))
+                }
+                item(key = "theme", contentType = ROW) {
                     ValueItem(
-                        title = R.string.subtitles,
-                        value = stringResource(R.string.subtitle_size_and_style),
-                        onClick = onSubtitles,
-                        modifier = reveal.modifier.animateItem(fade, placement, fade)
-                    )
-                }
-            }
-
-            item(key = "appearance", contentType = HEADER) {
-                SectionHeader(text = stringResource(R.string.appearance), modifier = Modifier.animateItem(fade, placement, fade))
-            }
-            item(key = "theme", contentType = ROW) {
-                ValueItem(
-                    title = R.string.theme,
-                    value = stringResource(themeMode.labelRes),
-                    modifier = (if (onSubtitles == null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
-                ) {
-                    themeDialog = true
+                        title = R.string.theme,
+                        value = stringResource(themeMode.labelRes),
+                        modifier = (if (onSubtitles == null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                    ) {
+                        themeDialog = true
+                    }
                 }
             }
         }
@@ -145,7 +159,7 @@ private fun ValueItem(@StringRes title: Int, value: String, modifier: Modifier =
 }
 
 @get:StringRes
-private val ThemeMode.labelRes: Int
+internal val ThemeMode.labelRes: Int
     get() = when (this) {
         ThemeMode.System -> R.string.theme_system
         ThemeMode.Light -> R.string.theme_light

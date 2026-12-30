@@ -49,6 +49,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
@@ -386,6 +387,54 @@ class PlayerBehaviorTest {
         listing = Listing.Loaded(entries(2))
         compose.waitForIdle()
         compose.onNode(hasScrollAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun tvHomeAndFolderUseComposeForTvComponents() {
+        val thumbnails = Thumbnails(InstrumentationRegistry.getInstrumentation().targetContext)
+        val volume = com.vasilispngs.videoplayer.data.Volume("SanDisk", "file:///storage/usb".toUri())
+        val playback = com.vasilispngs.videoplayer.data.Playback(
+            uri = "file:///storage/usb/Movie.mkv",
+            size = 4_000_000_000L,
+            positionMs = POSITION_MS,
+            durationMs = DURATION_MS
+        )
+        var opened: Screen? = null
+        var settingsOpened = false
+
+        compose.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(InputMode.Keyboard)
+            }
+            VideoPlayerTheme(darkTheme = true) {
+                HomeContent(
+                    volumes = listOf(volume),
+                    inProgress = listOf(playback),
+                    allFiles = true,
+                    onAllFiles = null,
+                    thumbnails = thumbnails,
+                    listState = androidx.compose.foundation.lazy.rememberLazyListState(),
+                    barState = androidx.compose.material3.rememberTopAppBarState(),
+                    focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() },
+                    onOpen = { opened = it },
+                    onSettings = { settingsOpened = true },
+                    television = true
+                )
+            }
+        }
+
+        compose.waitForIdle()
+        compose.onNodeWithText("Movie.mkv").assertIsDisplayed()
+        compose.onNodeWithText("SanDisk").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(Screen.Folder(volume.uri.toString(), volume.name), opened)
+
+        compose.onNode(
+            androidx.compose.ui.test.hasText("Settings") and androidx.compose.ui.test.hasClickAction()
+        ).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertTrue(settingsOpened)
     }
 
     @Test

@@ -97,7 +97,8 @@ internal fun FolderContent(
     onReturnedUriConsumed: () -> Unit = {},
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    television: Boolean = isTelevision()
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
     val hasContent = entries?.any { it.kind != Kind.File } == true || listing is Listing.Failed
@@ -146,6 +147,25 @@ internal fun FolderContent(
             }
         }
         if (shouldConsumeReturn) currentReturnedConsumed()
+    }
+
+    if (television) {
+        TvFolderContent(
+            title = title,
+            listing = listing,
+            thumbnails = thumbnails,
+            listState = listState,
+            focus = focus,
+            targetFocus = targetFocus,
+            focusedKey = focusedKey,
+            onFocusedKeyChange = { focusedKey = it },
+            onOpen = onOpen,
+            onBack = onBack,
+            onRetry = onRetry,
+            progress = progress,
+            snackbarHost = snackbarHost
+        )
+        return
     }
 
     ListScreen(
