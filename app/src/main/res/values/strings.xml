@@ -8,10 +8,9 @@
     <string name="cancel">Cancel</string>
     <string name="continue_watching">Continue watching</string>
     <string name="remove_named">Remove %1$s</string>
-    <plurals name="minutes_left">
-        <item quantity="one">%1$d minute left</item>
-        <item quantity="other">%1$d minutes left</item>
-    </plurals>
+    <string name="time_left_hours_minutes">%1$d hr %2$d min left</string>
+    <string name="time_left_hours">%1$d hr left</string>
+    <string name="time_left_minutes">%1$d min left</string>
     <string name="watched">Watched</string>
     <string name="sources">Sources</string>
     <string name="usb_empty">Connect a USB drive</string>

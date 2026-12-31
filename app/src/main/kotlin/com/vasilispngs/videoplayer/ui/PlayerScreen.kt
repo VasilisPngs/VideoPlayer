@@ -2,56 +2,33 @@
 
 package com.vasilispngs.videoplayer.ui
 
-import android.content.Context
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.SystemClock
-import android.view.accessibility.CaptioningManager
-import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
-import androidx.annotation.StringRes
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,32 +56,21 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import androidx.media3.common.text.Cue
-import androidx.media3.common.text.SubtitleStyle
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -115,16 +81,8 @@ import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
-import androidx.media3.ui.compose.indicators.ProgressIndicator
 import androidx.media3.ui.compose.material3.Player as MediaPlayer
-import androidx.media3.ui.compose.material3.PlayerDefaults
-import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
 import androidx.media3.ui.compose.material3.indicator.BufferingIndicator
-import androidx.media3.ui.compose.material3.indicator.PositionText
-import androidx.media3.ui.compose.material3.indicator.ProgressSlider
-import androidx.media3.ui.compose.state.SHOW_REPLAY_ON_ENDED
-import androidx.media3.ui.compose.state.SHOW_RETRY_ON_ERROR
-import androidx.media3.ui.compose.state.rememberCuesState
 import androidx.media3.ui.compose.state.rememberErrorState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.navigationevent.NavigationEventInfo
@@ -139,16 +97,9 @@ import com.vasilispngs.videoplayer.player.buildPlayer
 import com.vasilispngs.videoplayer.player.detectFrameRate
 import com.vasilispngs.videoplayer.player.matchFrameRate
 import com.vasilispngs.videoplayer.player.text
-import com.vasilispngs.videoplayer.ui.components.ActionTooltip
-import com.vasilispngs.videoplayer.ui.components.BarAction
-import com.vasilispngs.videoplayer.ui.components.ContentMargin
-import com.vasilispngs.videoplayer.ui.components.EmptyState
 import com.vasilispngs.videoplayer.ui.components.OptionDialog
-import com.vasilispngs.videoplayer.ui.components.SmallSpacing
-import com.vasilispngs.videoplayer.ui.components.TABULAR_FIGURES
 import com.vasilispngs.videoplayer.ui.components.TV_BUTTON_FOCUS_SCALE
 import com.vasilispngs.videoplayer.ui.components.isTelevision
-import com.vasilispngs.videoplayer.ui.components.requestFocusSafely
 import com.vasilispngs.videoplayer.ui.components.tvFocusScale
 import com.vasilispngs.videoplayer.ui.components.tvOverscan
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
@@ -158,9 +109,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
-private const val NEXT_COUNTDOWN_SECONDS = 10
 private const val CHECKPOINT_INTERVAL_MS = 15_000L
 private const val SEEK_STREAK_WINDOW_MS = 1_000L
 internal const val STEP_SEEK_SETTLE_MS = 400L
@@ -825,602 +774,6 @@ internal fun PlayerContent(
             )
         }
         null -> Unit
-    }
-}
-
-@Composable
-private fun OverlayAction(
-    @DrawableRes icon: Int,
-    @StringRes label: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    television: Boolean = isTelevision()
-) {
-    val description = stringResource(label)
-    ActionTooltip(label = description, tooltipAbove = false) {
-        FilledTonalIconButton(
-            onClick = onClick,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = modifier
-                .focusProperties { canFocus = enabled }
-                .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE),
-            enabled = enabled
-        ) {
-            Icon(painter = painterResource(icon), contentDescription = description)
-        }
-    }
-}
-
-@Composable
-internal fun SubtitleSync(
-    delayMs: Long,
-    onShift: (later: Boolean) -> Unit,
-    onReset: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-    television: Boolean = isTelevision()
-) {
-    val focus = remember { FocusRequester() }
-    val windowInfo = LocalWindowInfo.current
-    var focusedOnWindow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { focus.requestFocusSafely() }
-    LaunchedEffect(windowInfo.isWindowFocused) {
-        if (windowInfo.isWindowFocused && !focusedOnWindow) {
-            focusedOnWindow = true
-            focus.requestFocusSafely()
-        }
-    }
-    HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
-        BarAction(
-            icon = R.drawable.ic_remove,
-            label = stringResource(R.string.subtitle_sync_earlier),
-            onClick = { onShift(false) },
-            modifier = Modifier.tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-        )
-        Column(
-            modifier = Modifier.padding(horizontal = ContentMargin),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(text = stringResource(R.string.subtitle_sync), style = MaterialTheme.typography.labelLarge)
-            Text(
-                text = stringResource(R.string.subtitle_sync_value, delayMs / 1000f),
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_FIGURES)
-            )
-        }
-        BarAction(
-            icon = R.drawable.ic_add,
-            label = stringResource(R.string.subtitle_sync_later),
-            onClick = { onShift(true) },
-            modifier = Modifier
-                .focusRequester(focus)
-                .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-        )
-        BarAction(
-            icon = R.drawable.ic_restart_alt,
-            label = stringResource(R.string.subtitle_sync_reset),
-            onClick = {
-                focus.requestFocusSafely()
-                onReset()
-            },
-            enabled = delayMs != 0L,
-            modifier = Modifier
-                .focusProperties { canFocus = delayMs != 0L }
-                .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-        )
-        BarAction(
-            icon = R.drawable.ic_close,
-            label = stringResource(R.string.close),
-            onClick = onClose,
-            modifier = Modifier.tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-        )
-    }
-}
-
-@Composable
-private fun NextVideo(
-    name: String,
-    onPlay: () -> Unit,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-    television: Boolean = isTelevision()
-) {
-    val focus = remember { FocusRequester() }
-    var remaining by remember { mutableIntStateOf(NEXT_COUNTDOWN_SECONDS) }
-    val play by rememberUpdatedState(onPlay)
-    LaunchedEffect(Unit) {
-        focus.requestFocusSafely()
-        while (remaining > 0) {
-            delay(1.seconds)
-            remaining--
-        }
-        play()
-    }
-    Card(modifier = modifier) {
-        Column(modifier = Modifier.padding(ContentMargin), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
-            Text(text = stringResource(R.string.next_video), style = MaterialTheme.typography.labelLarge)
-            Text(text = name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = pluralStringResource(R.plurals.next_video_in, remaining, remaining),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onPlay,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier
-                        .focusRequester(focus)
-                        .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-                ) {
-                    Text(text = stringResource(R.string.play))
-                }
-                TextButton(
-                    onClick = onCancel,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-                ) {
-                    Text(text = stringResource(R.string.cancel))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FrameRateNotice(
-    onPlay: () -> Unit,
-    modifier: Modifier = Modifier,
-    television: Boolean = isTelevision()
-) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocusSafely() }
-    Card(modifier = modifier) {
-        Column(modifier = Modifier.padding(ContentMargin), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
-            Text(text = stringResource(R.string.refresh_rate_changing), style = MaterialTheme.typography.titleMedium)
-            Button(
-                onClick = onPlay,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .focusRequester(focus)
-                    .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-            ) {
-                Text(text = stringResource(R.string.play))
-            }
-        }
-    }
-}
-
-@Composable
-internal fun PlaybackError(
-    insets: WindowInsets,
-    onRetry: () -> Unit,
-    onBack: () -> Unit,
-    television: Boolean = isTelevision()
-) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocusSafely() }
-    Box(modifier = Modifier.fillMaxSize()) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(insets.asPaddingValues())
-        ) {
-            val scrollState = rememberScrollState()
-            EmptyState(
-                symbol = R.drawable.ic_warning_large,
-                title = stringResource(R.string.playback_failed),
-                modifier = Modifier
-                    .verticalScroll(scrollState, enabled = scrollState.canScrollForward || scrollState.canScrollBackward)
-                    .heightIn(min = maxHeight)
-            ) {
-                Button(
-                    onClick = onRetry,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier
-                        .focusRequester(focus)
-                        .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
-                ) {
-                    Text(text = stringResource(R.string.try_again))
-                }
-            }
-        }
-        OverlayAction(
-            icon = R.drawable.ic_arrow_back,
-            label = R.string.back,
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start)),
-            television = television
-        )
-    }
-}
-
-@Composable
-internal fun PlayerTopControls(
-    player: Player?,
-    insets: WindowInsets,
-    audioEnabled: Boolean,
-    subtitlesEnabled: Boolean,
-    onExit: () -> Unit,
-    onAudio: () -> Unit,
-    onSubtitles: () -> Unit,
-    modifier: Modifier = Modifier,
-    television: Boolean = isTelevision()
-) {
-    PlayerDefaults.TopControls(
-        player = player,
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .then(if (television) Modifier.padding(2.dp) else Modifier)
-    ) {
-        OverlayAction(
-            icon = R.drawable.ic_arrow_back,
-            label = R.string.back,
-            onClick = onExit,
-            modifier = Modifier.align(Alignment.CenterStart),
-            television = television
-        )
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
-        ) {
-            OverlayAction(
-                icon = R.drawable.ic_audiotrack,
-                label = R.string.audio,
-                onClick = onAudio,
-                enabled = audioEnabled,
-                television = television
-            )
-            OverlayAction(
-                icon = R.drawable.ic_subtitles,
-                label = R.string.subtitles,
-                onClick = onSubtitles,
-                enabled = subtitlesEnabled,
-                television = television
-            )
-        }
-    }
-}
-
-@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PlayerPlayPauseButton(
-    player: Player?,
-    playFocus: FocusRequester,
-    onInteraction: () -> Unit,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-    hasPendingSeek: () -> Boolean = { false },
-    onCommitSeek: () -> Unit = {},
-    onDirectionalSeek: ((Boolean) -> Unit)? = null
-) {
-    var consumedCenterCommit by remember { mutableStateOf(false) }
-    PlayPauseButton(
-        player = player,
-        modifier = modifier
-            .then(if (compact) Modifier else Modifier.size(IconButtonDefaults.mediumContainerSize()))
-            .focusRequester(playFocus)
-            .tvFocusScale(enabled = compact, focusedScale = TV_BUTTON_FOCUS_SCALE)
-            .then(
-                if (onDirectionalSeek != null) {
-                    Modifier.onPreviewKeyEvent { event ->
-                        when (event.key) {
-                            Key.DirectionLeft, Key.NumPadDirectionLeft, Key.MediaRewind -> {
-                                if (event.type == KeyEventType.KeyDown) onDirectionalSeek(false)
-                                true
-                            }
-                            Key.DirectionRight, Key.NumPadDirectionRight, Key.MediaFastForward -> {
-                                if (event.type == KeyEventType.KeyDown) onDirectionalSeek(true)
-                                true
-                            }
-                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
-                                event.type == KeyEventType.KeyDown && hasPendingSeek() -> {
-                                    consumedCenterCommit = true
-                                    onCommitSeek()
-                                    true
-                                }
-                                event.type == KeyEventType.KeyDown -> {
-                                    consumedCenterCommit = false
-                                    false
-                                }
-                                event.type == KeyEventType.KeyUp && consumedCenterCommit -> {
-                                    consumedCenterCommit = false
-                                    true
-                                }
-                                else -> false
-                            }
-                            else -> false
-                        }
-                    }
-                } else {
-                    Modifier
-                }
-            ),
-        displayMode = SHOW_REPLAY_ON_ENDED or SHOW_RETRY_ON_ERROR,
-        painter = {
-            painterResource(
-                when {
-                    showReplay || showRetry -> R.drawable.ic_restart_alt
-                    showPlay -> R.drawable.ic_play
-                    else -> R.drawable.ic_pause
-                }
-            )
-        },
-        iconSize = if (compact) IconButtonDefaults.smallIconSize else IconButtonDefaults.mediumIconSize,
-        shape = if (compact) IconButtonDefaults.smallRoundShape else IconButtonDefaults.mediumRoundShape,
-        colors = IconButtonDefaults.filledIconButtonColors(),
-        onClick = {
-            onInteraction()
-            onCommitSeek()
-            this.onClick()
-        }
-    )
-}
-
-@Composable
-internal fun PlayerCenterControls(
-    player: Player?,
-    insets: WindowInsets,
-    playFocus: FocusRequester,
-    onInteraction: () -> Unit,
-    modifier: Modifier = Modifier,
-    onCommitSeek: () -> Unit = {}
-) {
-    PlayerDefaults.CenterControls(
-        player = player,
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
-        backSecondary = {},
-        back = {},
-        central = {
-            PlayerPlayPauseButton(
-                player = player,
-                playFocus = playFocus,
-                onInteraction = onInteraction,
-                compact = false,
-                onCommitSeek = onCommitSeek
-            )
-        },
-        forward = {},
-        forwardSecondary = {}
-    )
-}
-
-@Composable
-internal fun PlayerBottomControls(
-    player: Player?,
-    title: String,
-    insets: WindowInsets,
-    onScrubStart: () -> Unit,
-    onScrubEnd: () -> Unit,
-    modifier: Modifier = Modifier,
-    playFocus: FocusRequester = remember { FocusRequester() },
-    onInteraction: () -> Unit = {},
-    hasPendingSeek: () -> Boolean = { false },
-    onCommitSeek: () -> Unit = {},
-    television: Boolean = isTelevision(),
-    previewPositionMs: Long? = null,
-    onDirectionalSeek: (Boolean) -> Unit = {},
-    onCenterAction: () -> Unit = {},
-    onPointerPreview: (Long) -> Unit = {},
-    onPointerCommit: (Long) -> Unit = {}
-) {
-    val scheme = MaterialTheme.colorScheme
-    val bottomScheme = remember(scheme) { scheme.copy(background = scheme.scrim) }
-    MaterialTheme(colorScheme = bottomScheme) {
-        PlayerDefaults.BottomControls(
-            player = player,
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(top = ContentMargin)
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-            above = {
-                Text(
-                    text = title,
-                    modifier = Modifier.padding(bottom = SmallSpacing),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            left = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
-                ) {
-                    if (television) {
-                        PlayerPlayPauseButton(
-                            player = player,
-                            playFocus = playFocus,
-                            onInteraction = onInteraction,
-                            compact = true,
-                            hasPendingSeek = hasPendingSeek,
-                            onCommitSeek = onCommitSeek,
-                            onDirectionalSeek = onDirectionalSeek
-                        )
-                    }
-                    if (previewPositionMs != null) {
-                        Text(
-                            text = Util.getStringForTime(previewPositionMs),
-                            modifier = Modifier.padding(end = SmallSpacing),
-                            maxLines = 1,
-                            softWrap = false,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES)
-                        )
-                    } else {
-                        PositionText(player, Modifier.padding(end = SmallSpacing))
-                    }
-                }
-            },
-            progressSlider = {
-                if (television) {
-                    TvProgressSlider(
-                        player = player,
-                        previewPositionMs = previewPositionMs,
-                        onDirectionalSeek = onDirectionalSeek,
-                        onCenterAction = onCenterAction,
-                        onPointerPreview = onPointerPreview,
-                        onPointerCommit = onPointerCommit
-                    )
-                } else {
-                    ProgressSlider(
-                        player = player,
-                        onValueChange = { onScrubStart() },
-                        onValueChangeFinished = onScrubEnd
-                    )
-                }
-            }
-        )
-    }
-}
-
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TvProgressSlider(
-    player: Player?,
-    previewPositionMs: Long?,
-    onDirectionalSeek: (Boolean) -> Unit,
-    onCenterAction: () -> Unit,
-    onPointerPreview: (Long) -> Unit,
-    onPointerCommit: (Long) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var sliderWidthPx by remember { mutableIntStateOf(0) }
-    var pointerDragging by remember { mutableStateOf(false) }
-    var pointerProgress by remember { mutableFloatStateOf(0f) }
-    ProgressIndicator(player, totalTickCount = sliderWidthPx) {
-        val displayProgress = when {
-            pointerDragging -> pointerProgress
-            previewPositionMs != null && durationMs > 0L -> (previewPositionMs.toFloat() / durationMs).coerceIn(0f, 1f)
-            else -> currentPositionProgress
-        }
-        val sliderState = rememberSliderState(value = displayProgress)
-        sliderState.value = displayProgress
-        Slider(
-            state = sliderState,
-            onValueChange = { value ->
-                pointerDragging = true
-                pointerProgress = value
-                onPointerPreview(progressToPosition(value))
-            },
-            onValueChangeFinished = {
-                if (pointerDragging) {
-                    val target = progressToPosition(pointerProgress)
-                    pointerDragging = false
-                    onPointerCommit(target)
-                }
-            },
-            modifier = modifier
-                .onPreviewKeyEvent { event ->
-                    when (event.key) {
-                        Key.DirectionLeft, Key.NumPadDirectionLeft, Key.MediaRewind -> {
-                            if (event.type == KeyEventType.KeyDown) onDirectionalSeek(false)
-                            true
-                        }
-                        Key.DirectionRight, Key.NumPadDirectionRight, Key.MediaFastForward -> {
-                            if (event.type == KeyEventType.KeyDown) onDirectionalSeek(true)
-                            true
-                        }
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            if (event.type == KeyEventType.KeyDown) onCenterAction()
-                            true
-                        }
-                        else -> false
-                    }
-                }
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    sliderWidthPx = minOf(placeable.width, constraints.maxWidth)
-                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-                },
-            enabled = changingProgressEnabled
-        )
-    }
-}
-
-internal fun createSubtitleView(context: Context): SubtitleView = SubtitleView(context).apply {
-    setApplyEmbeddedStyles(false)
-    setApplyEmbeddedFontSizes(false)
-}
-
-@Composable
-private fun Subtitles(
-    player: Player,
-    bottomPaddingFraction: () -> Float,
-    onBoundsPositioned: (top: Float, bottom: Float) -> Unit
-) {
-    val context = LocalContext.current
-    val view = remember(context) { createSubtitleView(context) }
-    val captioning: CaptioningManager? = remember(context) { context.getSystemService(CaptioningManager::class.java) }
-    var style by remember(captioning) {
-        mutableStateOf(captioning?.userStyle?.let(SubtitleStyle::fromCaptionStyle) ?: SubtitleStyle.DEFAULT)
-    }
-    var scale by remember(captioning) { mutableFloatStateOf(captioning?.fontScale ?: 1f) }
-    var appliedStyle by remember(view) { mutableStateOf<SubtitleStyle?>(null) }
-    var appliedScale by remember(view) { mutableFloatStateOf(Float.NaN) }
-    var appliedBottomPadding by remember(view) { mutableFloatStateOf(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION) }
-    var appliedCues by remember(view) { mutableStateOf<List<Cue>?>(null) }
-    DisposableEffect(captioning) {
-        if (captioning == null) return@DisposableEffect onDispose {}
-        val listener = object : CaptioningManager.CaptioningChangeListener() {
-            override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) {
-                style = SubtitleStyle.fromCaptionStyle(userStyle)
-            }
-
-            override fun onFontScaleChanged(fontScale: Float) {
-                scale = fontScale
-            }
-        }
-        captioning.addCaptioningChangeListener(listener)
-        style = SubtitleStyle.fromCaptionStyle(captioning.userStyle)
-        scale = captioning.fontScale
-        onDispose { captioning.removeCaptioningChangeListener(listener) }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        captioning?.let {
-            style = SubtitleStyle.fromCaptionStyle(it.userStyle)
-            scale = it.fontScale
-        }
-    }
-    val cues = rememberCuesState(player).cues
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { coordinates ->
-                val top = coordinates.positionInRoot().y
-                onBoundsPositioned(top, top + coordinates.size.height)
-            }
-    ) {
-        AndroidView(
-            factory = { view },
-            modifier = Modifier.fillMaxSize(),
-            update = {
-                if (appliedStyle != style) {
-                    it.setStyle(style)
-                    appliedStyle = style
-                }
-                if (appliedScale != scale) {
-                    it.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
-                    appliedScale = scale
-                }
-                val fraction = bottomPaddingFraction()
-                if (appliedBottomPadding != fraction) {
-                    it.setBottomPaddingFraction(fraction)
-                    appliedBottomPadding = fraction
-                }
-                if (appliedCues !== cues) {
-                    it.setCues(cues)
-                    appliedCues = cues
-                }
-            }
-        )
     }
 }
 

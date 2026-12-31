@@ -1,4 +1,4 @@
-package com.vasilispngs.videoplayer.ui
+package com.vasilispngs.videoplayer.ui.components
 
 import android.net.Uri
 import android.util.Size
@@ -29,14 +29,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Thumbnails
+import kotlin.math.ceil
 
+private const val MILLIS_PER_MINUTE = 60_000.0
+private const val MINUTES_PER_HOUR = 60
 private val ThumbnailWidth = 114.dp
 private val ThumbnailHeight = 64.dp
 private val ProgressOverlayHeight = 18.dp
 private val ProgressBarHeight = 4.dp
+
+@Composable
+internal fun formatRemainingTime(durationMs: Long, positionMs: Long): String {
+    val totalMinutes = ceil((durationMs - positionMs).coerceAtLeast(0L) / MILLIS_PER_MINUTE).toInt().coerceAtLeast(1)
+    val hours = totalMinutes / MINUTES_PER_HOUR
+    val minutes = totalMinutes % MINUTES_PER_HOUR
+    return when {
+        hours > 0 && minutes > 0 -> stringResource(R.string.time_left_hours_minutes, hours, minutes)
+        hours > 0 -> stringResource(R.string.time_left_hours, hours)
+        else -> stringResource(R.string.time_left_minutes, minutes)
+    }
+}
 
 @Composable
 internal fun rememberThumbnailSize(): Size {
@@ -117,8 +135,8 @@ internal fun Thumbnail(
 internal fun ThumbnailProgressOverlay(
     progressFraction: Float,
     modifier: Modifier = Modifier,
-    horizontalPadding: androidx.compose.ui.unit.Dp = 6.dp,
-    verticalPadding: androidx.compose.ui.unit.Dp = 6.dp
+    horizontalPadding: Dp = 6.dp,
+    verticalPadding: Dp = 6.dp
 ) {
     Box(
         modifier = modifier

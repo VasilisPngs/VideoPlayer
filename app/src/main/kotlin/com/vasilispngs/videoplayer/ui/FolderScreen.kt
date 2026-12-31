@@ -52,7 +52,6 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -71,13 +70,15 @@ import com.vasilispngs.videoplayer.ui.components.EmptyState
 import com.vasilispngs.videoplayer.ui.components.ListScreen
 import com.vasilispngs.videoplayer.ui.components.SmallSpacing
 import com.vasilispngs.videoplayer.ui.components.TV_BUTTON_FOCUS_SCALE
+import com.vasilispngs.videoplayer.ui.components.Thumbnail
 import com.vasilispngs.videoplayer.ui.components.TvMaxPaneWidth
+import com.vasilispngs.videoplayer.ui.components.formatRemainingTime
 import com.vasilispngs.videoplayer.ui.components.isTelevision
 import com.vasilispngs.videoplayer.ui.components.listItemColors
+import com.vasilispngs.videoplayer.ui.components.rememberThumbnailSize
 import com.vasilispngs.videoplayer.ui.components.requestFocusSafely
 import com.vasilispngs.videoplayer.ui.components.tryFocus
 import com.vasilispngs.videoplayer.ui.components.tvFocusScale
-import kotlin.math.ceil
 
 @Composable
 fun FolderScreen(
@@ -554,8 +555,7 @@ private fun EntryItem(
     val supporting: (@Composable () -> Unit)? = when {
         saved != null && saved.positionMs > 0 && saved.durationMs > saved.positionMs -> {
             {
-                val minutes = ceil((saved.durationMs - saved.positionMs) / MILLIS_PER_MINUTE).toInt()
-                Text(text = pluralStringResource(R.plurals.minutes_left, minutes, minutes))
+                Text(text = formatRemainingTime(saved.durationMs, saved.positionMs))
             }
         }
         saved?.watched == true -> {
