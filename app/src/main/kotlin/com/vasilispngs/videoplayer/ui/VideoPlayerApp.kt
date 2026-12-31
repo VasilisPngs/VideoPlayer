@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -178,6 +179,15 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     }
     val navigationBarScrim = WindowInsets.navigationBars.getBottom(LocalDensity.current) > 0
     SideEffect(window, navigationBarScrim) { window?.isNavigationBarContrastEnforced = navigationBarScrim }
+    val lightSystemBars = !playing && resources.getBoolean(R.bool.light_system_bars)
+    SideEffect(window, lightSystemBars) {
+        window?.let { currentWindow ->
+            WindowCompat.getInsetsController(currentWindow, currentWindow.decorView).run {
+                isAppearanceLightStatusBars = lightSystemBars
+                isAppearanceLightNavigationBars = lightSystemBars
+            }
+        }
+    }
 
     val selfUpdate by viewModel.selfUpdate.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -240,15 +250,16 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     val latestThemeMode by rememberUpdatedState(themeMode)
     val homeFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
-    val folderFocus = remember { FocusRequester() }
-    val settingsTabFocus = remember { FocusRequester() }
-    var tvFocusContent by remember { mutableStateOf(true) }
+    val homeTabFocus = remember { FocusRequester() }
+    var tvFocusTarget by remember { mutableStateOf<Screen?>(Screen.Home) }
     var tvHomeHasContent by remember { mutableStateOf(true) }
+    var tvFolderSnackbarUpFocus by remember { mutableStateOf<FocusRequester>(FocusRequester.Default) }
     var tvSnackbarHeight by remember { mutableIntStateOf(0) }
     val tvBottomPadding = with(density) { tvSnackbarHeight.toDp() }
     val snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null
     val selectTvTab: (Screen) -> Unit = { destination ->
         returnedUri = null
+        tvFocusTarget = null
         when (destination) {
             Screen.Home -> while (backStack.size > 1) {
                 val _ = backStack.removeLastOrNull()
@@ -264,7 +275,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     }
     val tvGoBack: () -> Unit = {
         goBack()
-        tvFocusContent = true
+        tvFocusTarget = backStack.lastOrNull()
     }
     val pop: (Screen) -> Unit = { screen ->
         if (backStack.lastOrNull() == screen) {
@@ -299,7 +310,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                 HorizontalSharedAxisNavigationTransitions.predictiveBackTransform(backEvent, density, scrimColor)
             },
             entryProvider = entryProvider {
-                entry<Screen.Home> {
+                entry<Screen.Home>(clazzContentKey = { it.toString() }) {
                     HomeScreen(
                         viewModel = viewModel,
                         thumbnails = container.thumbnails,
@@ -307,7 +318,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                         onSettings = {
                             if (television) {
                                 selectTvTab(Screen.Settings)
-                                tvFocusContent = true
+                                tvFocusTarget = Screen.Settings
                             } else {
                                 open(Screen.Settings)
                             }
@@ -324,21 +335,21 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                             }
                         },
                         embedded = television,
-                        focusContent = tvFocusContent,
-                        onFocusConsumed = { tvFocusContent = false },
+                        focusContent = tvFocusTarget == Screen.Home,
+                        onFocusConsumed = { if (tvFocusTarget == Screen.Home) tvFocusTarget = null },
                         externalBottomPadding = tvBottomPadding,
-                        externalSettingsTabFocus = settingsTabFocus,
+                        externalHomeTabFocus = homeTabFocus,
                         onHasContentChange = { tvHomeHasContent = it }
                     )
                 }
-                entry<Screen.Settings> {
+                entry<Screen.Settings>(clazzContentKey = { it.toString() }) {
                     SettingsScreen(
                         viewModel = viewModel,
                         themeMode = latestThemeMode,
                         onBack = {
                             if (television) {
                                 selectTvTab(Screen.Home)
-                                tvFocusContent = true
+                                tvFocusTarget = Screen.Home
                             } else {
                                 pop(Screen.Settings)
                             }
@@ -352,20 +363,21 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                             }
                         },
                         embedded = television,
-                        focusContent = tvFocusContent,
-                        onFocusConsumed = { tvFocusContent = false },
+                        focusContent = tvFocusTarget == Screen.Settings,
+                        onFocusConsumed = { if (tvFocusTarget == Screen.Settings) tvFocusTarget = null },
                         externalBottomPadding = tvBottomPadding
                     )
                 }
                 entry<Screen.Folder> { key ->
                     val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library, container.progress) }
+                    val entryFocus = remember { FocusRequester() }
                     FolderScreen(
                         title = key.title,
                         viewModel = folder,
                         thumbnails = container.thumbnails,
                         onOpen = open,
                         onBack = { pop(key) },
-                        focus = folderFocus,
+                        focus = entryFocus,
                         returnedUri = returnedUri,
                         onReturnedUriConsumed = consumeReturnedUri,
                         snackbarHostState = snackbarHostState.takeIf { backStack.last() == key },
@@ -377,7 +389,9 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                             }
                         },
                         embedded = television,
-                        externalBottomPadding = tvBottomPadding
+                        externalBottomPadding = tvBottomPadding,
+                        snackbarUpActive = backStack.lastOrNull() == key,
+                        onSnackbarUpFocusChange = { tvFolderSnackbarUpFocus = it }
                     )
                 }
                 entry<Screen.Player> { key ->
@@ -400,9 +414,9 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
 
     if (television) {
         val snackbarUpFocus = when (current) {
-            Screen.Home -> if (tvHomeHasContent) homeFocus else settingsTabFocus
+            Screen.Home -> if (tvHomeHasContent) homeFocus else homeTabFocus
             Screen.Settings -> settingsFocus
-            is Screen.Folder -> folderFocus
+            is Screen.Folder -> tvFolderSnackbarUpFocus
             is Screen.Player -> FocusRequester.Default
         }
         TvAppShell(
@@ -410,10 +424,10 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
             snackbarHostState = snackbarHostState,
             snackbarFocus = snackbarFocus,
             snackbarUpFocus = snackbarUpFocus,
-            settingsTabFocus = settingsTabFocus,
+            homeTabFocus = homeTabFocus,
             snackbarDownOnTopBar = current == Screen.Home && !tvHomeHasContent && snackbarAction,
             onSelectTab = selectTvTab,
-            onFocusTabContent = { tvFocusContent = true },
+            onFocusTabContent = { tvFocusTarget = it },
             onSnackbarHeightChange = { tvSnackbarHeight = it },
             modifier = modifier
         ) {

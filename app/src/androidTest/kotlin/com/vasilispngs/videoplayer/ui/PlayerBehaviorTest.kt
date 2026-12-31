@@ -529,6 +529,95 @@ class PlayerBehaviorTest {
     }
 
     @Test
+    fun tvEmptyHomeFocusesHomeTabWithoutOpeningSettings() {
+        val thumbnails = Thumbnails(InstrumentationRegistry.getInstrumentation().targetContext)
+        var settingsOpened = false
+
+        compose.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(InputMode.Keyboard)
+            }
+            VideoPlayerTheme(darkTheme = true) {
+                HomeContent(
+                    volumes = emptyList(),
+                    inProgress = emptyList(),
+                    allFiles = true,
+                    onAllFiles = null,
+                    thumbnails = thumbnails,
+                    listState = rememberLazyListState(),
+                    barState = rememberTopAppBarState(),
+                    focus = remember { FocusRequester() },
+                    onOpen = {},
+                    onSettings = { settingsOpened = true },
+                    television = true
+                )
+            }
+        }
+
+        compose.waitForIdle()
+        assertFalse(settingsOpened)
+        compose.onNodeWithText(compose.activity.getString(R.string.usb_empty)).assertIsDisplayed()
+        compose.onNode(
+            hasText(compose.activity.getString(R.string.home)) and isFocused()
+        ).assertExists()
+
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        compose.waitForIdle()
+        assertTrue(settingsOpened)
+    }
+
+    @Test
+    fun tvPlaybackErrorRetryRestoresRemoteFocus() {
+        val player = RecordingPlayer(positionMs = POSITION_MS, durationMs = DURATION_MS)
+        var failure by mutableStateOf(true)
+
+        compose.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(InputMode.Keyboard)
+            }
+            VideoPlayerTheme(darkTheme = true) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.scrim,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    PlayerContent(
+                        player = player,
+                        title = "Movie.mkv",
+                        subtitleDelay = 0L,
+                        nextUri = { null },
+                        failure = failure,
+                        frameRateNotice = null,
+                        pausedOnResume = false,
+                        onShiftSubtitles = {},
+                        onResetSubtitles = {},
+                        onSelectAudio = {},
+                        onSelectText = {},
+                        onStop = {},
+                        onRetry = { failure = false },
+                        onExit = {},
+                        onNext = {},
+                        television = true,
+                        stepSeekSettleMs = MANUAL_COMMIT_SETTLE_MS
+                    )
+                }
+            }
+        }
+
+        compose.waitForIdle()
+        compose.onNodeWithText(compose.activity.getString(R.string.try_again)).assertIsFocused()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertFalse(failure)
+
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        compose.waitForIdle()
+        compose.onNodeWithText("30:10").assertIsDisplayed()
+    }
+
+    @Test
     fun subtitlesIgnoreEmbeddedStylesAndApplyUserStyle() {
         val text = "Sample subtitle"
         val userStyle = SubtitleStyle.Builder()

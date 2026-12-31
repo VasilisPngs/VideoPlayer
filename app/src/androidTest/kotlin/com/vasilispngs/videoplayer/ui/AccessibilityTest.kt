@@ -177,6 +177,7 @@ class AccessibilityTest {
     @Test
     fun loadingFolder() {
         showFolder(Listing.Loading)
+        compose.onNodeWithText("SanDisk").assertIsDisplayed()
         checkLightAndDark("loading_folder")
     }
 
@@ -315,6 +316,12 @@ class AccessibilityTest {
         compose.setContent {
             VideoPlayerTheme(darkTheme = dark) { content() }
         }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            var focused = false
+            compose.runOnUiThread { focused = compose.activity.hasWindowFocus() }
+            focused
+        }
+        compose.waitForIdle()
     }
 
     private fun checkLightAndDark(name: String) {

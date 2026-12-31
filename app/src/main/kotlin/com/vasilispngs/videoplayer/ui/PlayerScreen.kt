@@ -86,11 +86,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -486,7 +488,11 @@ internal fun PlayerContent(
         surfaceFrameRate?.setActive(starting || switching || (playing && !playbackError && next == null))
     }
 
-    LaunchedEffect(switching) { if (!switching) root.requestFocus() }
+    LaunchedEffect(player, switching, playbackError) {
+        if (!switching && !playbackError && !controls && !syncing && next == null && menu == null) {
+            root.requestFocus()
+        }
+    }
 
     LaunchedEffect(pausedOnResume) {
         if (pausedOnResume && !playbackError && next == null) {
@@ -495,8 +501,8 @@ internal fun PlayerContent(
         }
     }
 
-    LaunchedEffect(playbackError, next != null) {
-        if (playbackError || next != null) {
+    LaunchedEffect(playbackError, next != null, switching) {
+        if (playbackError || next != null || switching) {
             cancelStepSeek()
             controls = false
             syncing = false
@@ -565,7 +571,7 @@ internal fun PlayerContent(
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 interactions++
-                if (!rootFocused || hasError) return@onKeyEvent false
+                if (!rootFocused || hasError || hasNext || syncing || switching || menu != null) return@onKeyEvent false
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (pendingSeekTarget != null) {
@@ -884,7 +890,15 @@ internal fun SubtitleSync(
         return
     }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val windowInfo = LocalWindowInfo.current
+    var focusedOnWindow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
+    LaunchedEffect(windowInfo.isWindowFocused) {
+        if (windowInfo.isWindowFocused && !focusedOnWindow) {
+            focusedOnWindow = true
+            val _ = runCatching { focus.requestFocus() }
+        }
+    }
     HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
         BarAction(
             icon = R.drawable.ic_remove,
@@ -1065,6 +1079,7 @@ internal fun PlayerTopControls(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .then(if (television) Modifier.padding(2.dp) else Modifier)
     ) {
         OverlayAction(
             icon = R.drawable.ic_arrow_back,

@@ -88,7 +88,7 @@ fun HomeScreen(
     focusContent: Boolean = true,
     onFocusConsumed: () -> Unit = {},
     externalBottomPadding: Dp = 0.dp,
-    externalSettingsTabFocus: FocusRequester? = null,
+    externalHomeTabFocus: FocusRequester? = null,
     onHasContentChange: (Boolean) -> Unit = {}
 ) {
     val volumes by viewModel.volumes.collectAsStateWithLifecycle()
@@ -121,7 +121,7 @@ fun HomeScreen(
         focusContent = focusContent,
         onFocusConsumed = onFocusConsumed,
         externalBottomPadding = externalBottomPadding,
-        externalSettingsTabFocus = externalSettingsTabFocus,
+        externalHomeTabFocus = externalHomeTabFocus,
         onHasContentChange = onHasContentChange
     )
 }
@@ -150,7 +150,7 @@ internal fun HomeContent(
     focusContent: Boolean = true,
     onFocusConsumed: () -> Unit = {},
     externalBottomPadding: Dp = 0.dp,
-    externalSettingsTabFocus: FocusRequester? = null,
+    externalHomeTabFocus: FocusRequester? = null,
     onHasContentChange: (Boolean) -> Unit = {}
 ) {
     val loaded = volumes != null && inProgress != null
@@ -176,7 +176,7 @@ internal fun HomeContent(
             focusContent = focusContent,
             onFocusConsumed = onFocusConsumed,
             externalBottomPadding = externalBottomPadding,
-            externalSettingsTabFocus = externalSettingsTabFocus,
+            externalHomeTabFocus = externalHomeTabFocus,
             onHasContentChange = onHasContentChange
         )
         return

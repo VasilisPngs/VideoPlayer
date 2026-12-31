@@ -42,11 +42,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val light = resources.getBoolean(R.bool.light_system_bars)
-        WindowCompat.getInsetsController(window, window.decorView).run {
-            isAppearanceLightStatusBars = light
-            isAppearanceLightNavigationBars = light
-        }
         window.setBackgroundDrawableResource(R.color.window_background)
     }
 }

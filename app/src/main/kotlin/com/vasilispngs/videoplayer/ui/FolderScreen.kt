@@ -67,7 +67,9 @@ fun FolderScreen(
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
     embedded: Boolean = false,
-    externalBottomPadding: Dp = 0.dp
+    externalBottomPadding: Dp = 0.dp,
+    snackbarUpActive: Boolean = true,
+    onSnackbarUpFocusChange: (FocusRequester) -> Unit = {}
 ) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
@@ -87,7 +89,9 @@ fun FolderScreen(
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost,
         embedded = embedded,
-        externalBottomPadding = externalBottomPadding
+        externalBottomPadding = externalBottomPadding,
+        snackbarUpActive = snackbarUpActive,
+        onSnackbarUpFocusChange = onSnackbarUpFocusChange
     )
 }
 
@@ -110,7 +114,9 @@ internal fun FolderContent(
     snackbarHost: @Composable () -> Unit = {},
     television: Boolean = isTelevision(),
     embedded: Boolean = false,
-    externalBottomPadding: Dp = 0.dp
+    externalBottomPadding: Dp = 0.dp,
+    snackbarUpActive: Boolean = true,
+    onSnackbarUpFocusChange: (FocusRequester) -> Unit = {}
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
     val hasContent = entries?.any { it.kind != Kind.File } == true || listing is Listing.Failed
@@ -179,7 +185,9 @@ internal fun FolderContent(
             snackbarFocus = snackbarFocus,
             snackbarHost = snackbarHost,
             embedded = embedded,
-            externalBottomPadding = externalBottomPadding
+            externalBottomPadding = externalBottomPadding,
+            snackbarUpActive = snackbarUpActive,
+            onSnackbarUpFocusChange = onSnackbarUpFocusChange
         )
         return
     }

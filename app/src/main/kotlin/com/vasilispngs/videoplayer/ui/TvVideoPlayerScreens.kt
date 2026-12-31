@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -213,10 +214,10 @@ internal fun TvAppShell(
     snackbarHostState: SnackbarHostState,
     snackbarFocus: FocusRequester,
     snackbarUpFocus: FocusRequester,
-    settingsTabFocus: FocusRequester,
+    homeTabFocus: FocusRequester,
     snackbarDownOnTopBar: Boolean,
     onSelectTab: (Screen) -> Unit,
-    onFocusTabContent: () -> Unit,
+    onFocusTabContent: (Screen) -> Unit,
     onSnackbarHeightChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
@@ -248,14 +249,14 @@ internal fun TvAppShell(
                         TvTopBar(
                             activeTab = activeTab,
                             showBrand = wide,
-                            settingsFocus = settingsTabFocus,
+                            homeFocus = homeTabFocus,
                             downFocus = if (snackbarDownOnTopBar) snackbarFocus else null,
                             onFocusTab = { tab ->
                                 if (tab != activeTab) onSelectTab(tab.screen)
                             },
                             onClickTab = { tab ->
                                 onSelectTab(tab.screen)
-                                onFocusTabContent()
+                                onFocusTabContent(tab.screen)
                             }
                         )
 
@@ -314,7 +315,7 @@ internal fun TvHomeContent(
     focusContent: Boolean = true,
     onFocusConsumed: () -> Unit = {},
     externalBottomPadding: Dp = 0.dp,
-    externalSettingsTabFocus: FocusRequester? = null,
+    externalHomeTabFocus: FocusRequester? = null,
     onHasContentChange: (Boolean) -> Unit = {}
 ) {
     val loaded = volumes != null && inProgress != null
@@ -326,8 +327,8 @@ internal fun TvHomeContent(
     val hasContent = loaded && (progress.isNotEmpty() || usb.isNotEmpty() || (!allFiles && onAllFiles != null))
     val continueRowState = rememberLazyListState()
     val sourcesRowState = rememberLazyListState()
-    val localSettingsTabFocus = remember { FocusRequester() }
-    val settingsTabFocus = externalSettingsTabFocus ?: localSettingsTabFocus
+    val localHomeTabFocus = remember { FocusRequester() }
+    val homeTabFocus = externalHomeTabFocus ?: localHomeTabFocus
     val targetFocus = remember { FocusRequester() }
     val localSnackbarFocus = remember { FocusRequester() }
     val resolvedSnackbarFocus = snackbarFocus ?: localSnackbarFocus
@@ -353,6 +354,10 @@ internal fun TvHomeContent(
 
     LaunchedEffect(hasContent) {
         currentHasContentChange(hasContent)
+    }
+
+    LaunchedEffect(loaded, hasContent) {
+        if (loaded && !hasContent) homeTabFocus.requestFocusSafely()
     }
 
     LaunchedEffect(loaded, returnedUri, progress, usb) {
@@ -400,7 +405,7 @@ internal fun TvHomeContent(
             return@LaunchedEffect
         }
         if (!hasContent) {
-            settingsTabFocus.requestFocusSafely()
+            homeTabFocus.requestFocusSafely()
             currentFocusConsumed()
             return@LaunchedEffect
         }
@@ -616,7 +621,7 @@ internal fun TvHomeContent(
                         TvTopBar(
                             activeTab = TvTopTab.Home,
                             showBrand = wide,
-                            settingsFocus = settingsTabFocus,
+                            homeFocus = homeTabFocus,
                             downFocus = if (!hasContent && snackbarAction) resolvedSnackbarFocus else null,
                             onFocusTab = { tab ->
                                 if (tab == TvTopTab.Settings) onSettings()
@@ -646,7 +651,7 @@ internal fun TvHomeContent(
                             TvSnackbarHost(
                                 hostState = snackbarHostState,
                                 actionFocus = resolvedSnackbarFocus,
-                                upFocus = if (hasContent) focus else settingsTabFocus
+                                upFocus = if (hasContent) focus else homeTabFocus
                             )
                         } else {
                             snackbarHost()
@@ -841,7 +846,9 @@ internal fun TvFolderContent(
     snackbarFocus: FocusRequester?,
     snackbarHost: @Composable () -> Unit,
     embedded: Boolean = false,
-    externalBottomPadding: Dp = 0.dp
+    externalBottomPadding: Dp = 0.dp,
+    snackbarUpActive: Boolean = true,
+    onSnackbarUpFocusChange: (FocusRequester) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val thumbSize = remember(density) {
@@ -862,6 +869,16 @@ internal fun TvFolderContent(
     val entries = (listing as? Listing.Loaded)?.entries
     val lastFocusableIndex = entries?.indexOfLast { it.kind != Kind.File } ?: -1
     val hasContent = lastFocusableIndex >= 0 || listing is Listing.Failed
+    val upFocus = when {
+        listing is Listing.Failed -> retryFocus
+        hasContent -> focus
+        else -> backFocus
+    }
+    val currentSnackbarUpFocusChange by rememberUpdatedState(onSnackbarUpFocusChange)
+
+    LaunchedEffect(snackbarUpActive, upFocus) {
+        if (snackbarUpActive) currentSnackbarUpFocusChange(upFocus)
+    }
 
     LaunchedEffect(listing) {
         when (listing) {
@@ -876,7 +893,7 @@ internal fun TvFolderContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = TvListHorizontalPadding, bottom = TvSectionSpacing),
+                    .padding(start = TvListHorizontalPadding, top = 2.dp, bottom = TvSectionSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TvItemSpacing)
             ) {
@@ -1080,11 +1097,7 @@ internal fun TvFolderContent(
                             TvSnackbarHost(
                                 hostState = snackbarHostState,
                                 actionFocus = resolvedSnackbarFocus,
-                                upFocus = when {
-                                    listing is Listing.Failed -> retryFocus
-                                    hasContent -> focus
-                                    else -> backFocus
-                                }
+                                upFocus = upFocus
                             )
                         } else {
                             snackbarHost()
@@ -1243,8 +1256,6 @@ internal fun TvSettingsContent(
     }
     val localSnackbarFocus = remember { FocusRequester() }
     val resolvedSnackbarFocus = snackbarFocus ?: localSnackbarFocus
-    val extraThemeFocus = remember { FocusRequester() }
-    val themeFocus = if (onSubtitles == null) focus else extraThemeFocus
     val snackbarAction = snackbarHostState?.currentSnackbarData?.visuals?.actionLabel != null
     var snackbarHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -1281,6 +1292,7 @@ internal fun TvSettingsContent(
                     userScrollEnabled = canScroll,
                     modifier = Modifier
                         .fillMaxSize()
+                        .focusRequester(focus)
                         .focusRestorer(),
                     contentPadding = PaddingValues(
                         start = TvListHorizontalPadding,
@@ -1303,7 +1315,6 @@ internal fun TvSettingsContent(
                                 onClick = onSubtitles,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .focusRequester(focus)
                                     .animateItem(fade, placement, fade),
                                 headlineContent = { Text(text = stringResource(R.string.subtitles)) },
                                 trailingContent = { Text(text = stringResource(R.string.subtitle_size_and_style)) },
@@ -1328,7 +1339,6 @@ internal fun TvSettingsContent(
                             onClick = onTheme,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .focusRequester(themeFocus)
                                 .then(
                                     if (snackbarAction) {
                                         Modifier.focusProperties { down = resolvedSnackbarFocus }
@@ -1402,7 +1412,7 @@ internal fun TvSettingsContent(
                             TvSnackbarHost(
                                 hostState = snackbarHostState,
                                 actionFocus = resolvedSnackbarFocus,
-                                upFocus = themeFocus
+                                upFocus = focus
                             )
                         } else {
                             snackbarHost()
@@ -1447,7 +1457,15 @@ internal fun TvSubtitleSync(
     modifier: Modifier = Modifier
 ) {
     val focus = remember { FocusRequester() }
+    val windowInfo = LocalWindowInfo.current
+    var focusedOnWindow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focus.requestFocusSafely() }
+    LaunchedEffect(windowInfo.isWindowFocused) {
+        if (windowInfo.isWindowFocused && !focusedOnWindow) {
+            focusedOnWindow = true
+            focus.requestFocusSafely()
+        }
+    }
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -1658,6 +1676,7 @@ internal fun TvPlaybackError(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+                .padding(2.dp)
         )
     }
 }
@@ -1701,7 +1720,10 @@ internal fun TvSnackbarHost(
                 )
                 if (actionLabel != null) {
                     Button(
-                        onClick = { data.performAction() },
+                        onClick = {
+                            upFocus.requestFocusSafely()
+                            data.performAction()
+                        },
                         modifier = Modifier
                             .heightIn(min = TvMinTouchTarget)
                             .focusRequester(actionFocus)
@@ -1735,9 +1757,13 @@ internal fun <T> TvOptionDialog(
 
     Dialog(onDismissRequest = onDismiss, properties = dialogProperties()) {
         val windowInfo = LocalWindowInfo.current
+        var focusedOnWindow by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { focus.requestFocusSafely() }
         LaunchedEffect(windowInfo.isWindowFocused) {
-            if (windowInfo.isWindowFocused) focus.requestFocusSafely()
+            if (windowInfo.isWindowFocused && !focusedOnWindow) {
+                focusedOnWindow = true
+                focus.requestFocusSafely()
+            }
         }
         Surface(
             modifier = Modifier.widthIn(min = TvDialogMinWidth, max = TvDialogMaxWidth),
@@ -1838,9 +1864,13 @@ private fun TvConfirmRemoveDialog(
 
     Dialog(onDismissRequest = onDismiss, properties = dialogProperties()) {
         val windowInfo = LocalWindowInfo.current
+        var focusedOnWindow by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { focus.requestFocusSafely() }
         LaunchedEffect(windowInfo.isWindowFocused) {
-            if (windowInfo.isWindowFocused) focus.requestFocusSafely()
+            if (windowInfo.isWindowFocused && !focusedOnWindow) {
+                focusedOnWindow = true
+                focus.requestFocusSafely()
+            }
         }
         Surface(
             modifier = Modifier.widthIn(min = TvDialogMinWidth, max = TvDialogMaxWidth),
@@ -1894,11 +1924,15 @@ private fun TvConfirmRemoveDialog(
 private fun TvTopBar(
     activeTab: TvTopTab,
     showBrand: Boolean,
-    settingsFocus: FocusRequester? = null,
+    homeFocus: FocusRequester? = null,
     downFocus: FocusRequester? = null,
     onFocusTab: (TvTopTab) -> Unit,
     onClickTab: (TvTopTab) -> Unit
 ) {
+    val localHomeFocus = remember { FocusRequester() }
+    val resolvedHomeFocus = homeFocus ?: localHomeFocus
+    val settingsFocus = remember { FocusRequester() }
+    val activeFocus = if (activeTab == TvTopTab.Settings) settingsFocus else resolvedHomeFocus
     val tabColors = TabDefaults.pillIndicatorTabColors(
         contentColor = TvMaterialTheme.colorScheme.onSurfaceVariant,
         inactiveContentColor = TvMaterialTheme.colorScheme.onSurfaceVariant,
@@ -1913,7 +1947,11 @@ private fun TvTopBar(
     ) {
         TabRow(
             selectedTabIndex = activeTab.ordinal,
-            modifier = Modifier.focusRestorer(),
+            modifier = Modifier
+                .focusProperties {
+                    onEnter = { activeFocus.requestFocusSafely() }
+                }
+                .focusGroup(),
             indicator = { tabPositions, doesTabRowHaveFocus ->
                 TabRowDefaults.PillIndicator(
                     currentTabPosition = tabPositions[activeTab.ordinal],
@@ -1924,6 +1962,7 @@ private fun TvTopBar(
             }
         ) {
             TvTopTab.entries.forEach { tab ->
+                val tabRequester = if (tab == TvTopTab.Home) resolvedHomeFocus else settingsFocus
                 Tab(
                     selected = tab == activeTab,
                     onFocus = { onFocusTab(tab) },
@@ -1931,8 +1970,8 @@ private fun TvTopBar(
                     colors = tabColors,
                     modifier = Modifier
                         .heightIn(min = TvMinTouchTarget)
-                        .then(if (tab == TvTopTab.Settings && settingsFocus != null) Modifier.focusRequester(settingsFocus) else Modifier)
-                        .then(if (downFocus != null) Modifier.focusProperties { down = downFocus } else Modifier)
+                        .focusRequester(tabRequester)
+                        .then(if (tab == activeTab && downFocus != null) Modifier.focusProperties { down = downFocus } else Modifier)
                 ) {
                     Text(
                         text = stringResource(tab.labelRes),
