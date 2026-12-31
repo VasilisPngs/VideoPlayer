@@ -8,100 +8,61 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalSharedAxisNavigationTransitions
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.ScrimDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.TopAppBarState
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.rememberTooltipState
-import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusEvent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.isCrossWindowBlurEnabled
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -120,26 +81,26 @@ import com.vasilispngs.videoplayer.appContainer
 import com.vasilispngs.videoplayer.data.SelfUpdate
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.player.resetDisplayMode
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import com.vasilispngs.videoplayer.ui.components.CompactMargin
+import com.vasilispngs.videoplayer.ui.components.ContentMargin
+import com.vasilispngs.videoplayer.ui.components.SharedAxisTransitions
+import com.vasilispngs.videoplayer.ui.components.SmallSpacing
+import com.vasilispngs.videoplayer.ui.components.TV_RAIL_ITEM_FOCUS_SCALE
+import com.vasilispngs.videoplayer.ui.components.TvOverscanHorizontal
+import com.vasilispngs.videoplayer.ui.components.TvOverscanVertical
+import com.vasilispngs.videoplayer.ui.components.TvPivotScroll
+import com.vasilispngs.videoplayer.ui.components.TvSnackbarHost
+import com.vasilispngs.videoplayer.ui.components.WideMargin
+import com.vasilispngs.videoplayer.ui.components.isTelevision
+import com.vasilispngs.videoplayer.ui.components.requestFocusSafely
+import com.vasilispngs.videoplayer.ui.components.tvFocusScale
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
-import kotlin.math.roundToInt
 
-private val CompactMargin = 16.dp
-internal val ContentMargin = 16.dp
-private val WideMargin = 24.dp
-private val SnackbarMargin = 12.dp
-private val MaxListWidth = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
-internal val SmallSpacing = 8.dp
-private val HeaderSpacing = 20.dp
-private val EmptyPadding = 48.dp
-internal val EmptyIconSize = 48.dp
-internal val TvOverscanHorizontal = 48.dp
-internal val TvOverscanVertical = 27.dp
-private val DialogBlurRadius = 15.dp
-private const val BLURRED_SCRIM_ALPHA = 0.2f
-internal const val TABULAR_FIGURES = "tnum"
+private val TvBrandIconSize = 20.dp
+private val TvRailHeaderStartPadding = 20.dp
+private val TvRailExpandedBreakpoint = WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND.dp
+private val TvWideBreakpoint = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
 
 @Serializable
 sealed interface Screen : NavKey {
@@ -154,6 +115,15 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data class Player(val uri: String) : Screen
+}
+
+internal enum class TvDestination(
+    @StringRes val labelRes: Int,
+    @DrawableRes val iconRes: Int,
+    val screen: Screen
+) {
+    Home(R.string.home, R.drawable.ic_play_circle, Screen.Home),
+    Settings(R.string.settings, R.drawable.ic_settings, Screen.Settings)
 }
 
 @Composable
@@ -203,7 +173,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
 
     LaunchedEffect(selfUpdate) {
         if (selfUpdate == SelfUpdate.Idle) return@LaunchedEffect
-        val result = when (val status = selfUpdate) {
+        val result = when (selfUpdate) {
             SelfUpdate.Available -> snackbarHostState.showSnackbar(
                 message = resources.getString(R.string.self_update_available),
                 actionLabel = resources.getString(R.string.self_update_action),
@@ -242,7 +212,6 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     }
     val consumeReturnedUri: () -> Unit = { returnedUri = null }
     val density = LocalDensity.current
-    val scrimColor = HorizontalSharedAxisNavigationTransitions.scrimColor
     val television = isTelevision()
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
@@ -250,14 +219,16 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     val latestThemeMode by rememberUpdatedState(themeMode)
     val homeFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
-    val homeTabFocus = remember { FocusRequester() }
+    val homeRailFocus = remember { FocusRequester() }
+    val settingsRailFocus = remember { FocusRequester() }
     var tvFocusTarget by remember { mutableStateOf<Screen?>(Screen.Home) }
     var tvHomeHasContent by remember { mutableStateOf(true) }
     var tvFolderSnackbarUpFocus by remember { mutableStateOf<FocusRequester>(FocusRequester.Default) }
     var tvSnackbarHeight by remember { mutableIntStateOf(0) }
     val tvBottomPadding = with(density) { tvSnackbarHeight.toDp() }
     val snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null
-    val selectTvTab: (Screen) -> Unit = { destination ->
+    val activeRailFocus = if (current == Screen.Settings) settingsRailFocus else homeRailFocus
+    val selectTvDestination: (Screen) -> Unit = { destination ->
         returnedUri = null
         tvFocusTarget = null
         when (destination) {
@@ -294,20 +265,30 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
             ),
             transitionSpec = {
                 if (television) {
-                    tvTabTransition(initialState.key, targetState.key, spatial, fade)
+                    SharedAxisTransitions.railDestination(
+                        fromIndex = tvDestinationIndex(initialState.key),
+                        toIndex = tvDestinationIndex(targetState.key),
+                        spatial = spatial,
+                        fade = fade
+                    )
                 } else {
-                    HorizontalSharedAxisNavigationTransitions.forwardTransform()
+                    SharedAxisTransitions.forward(spatial, fade)
                 }
             },
             popTransitionSpec = {
                 if (television) {
-                    tvTabTransition(initialState.key, targetState.key, spatial, fade)
+                    SharedAxisTransitions.railDestination(
+                        fromIndex = tvDestinationIndex(initialState.key),
+                        toIndex = tvDestinationIndex(targetState.key),
+                        spatial = spatial,
+                        fade = fade
+                    )
                 } else {
-                    HorizontalSharedAxisNavigationTransitions.backwardTransform()
+                    SharedAxisTransitions.backward(spatial, fade)
                 }
             },
-            predictivePopTransformSpec = { backEvent ->
-                HorizontalSharedAxisNavigationTransitions.predictiveBackTransform(backEvent, density, scrimColor)
+            predictivePopTransitionSpec = { swipeEdge ->
+                SharedAxisTransitions.predictiveBack(swipeEdge, spatial, fade)
             },
             entryProvider = entryProvider {
                 entry<Screen.Home>(clazzContentKey = { it.toString() }) {
@@ -317,7 +298,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                         onOpen = open,
                         onSettings = {
                             if (television) {
-                                selectTvTab(Screen.Settings)
+                                selectTvDestination(Screen.Settings)
                                 tvFocusTarget = Screen.Settings
                             } else {
                                 open(Screen.Settings)
@@ -338,7 +319,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                         focusContent = tvFocusTarget == Screen.Home,
                         onFocusConsumed = { if (tvFocusTarget == Screen.Home) tvFocusTarget = null },
                         externalBottomPadding = tvBottomPadding,
-                        externalHomeTabFocus = homeTabFocus,
+                        externalHomeRailFocus = homeRailFocus,
                         onHasContentChange = { tvHomeHasContent = it }
                     )
                 }
@@ -348,7 +329,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                         themeMode = latestThemeMode,
                         onBack = {
                             if (television) {
-                                selectTvTab(Screen.Home)
+                                selectTvDestination(Screen.Home)
                                 tvFocusTarget = Screen.Home
                             } else {
                                 pop(Screen.Settings)
@@ -365,7 +346,8 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                         embedded = television,
                         focusContent = tvFocusTarget == Screen.Settings,
                         onFocusConsumed = { if (tvFocusTarget == Screen.Settings) tvFocusTarget = null },
-                        externalBottomPadding = tvBottomPadding
+                        externalBottomPadding = tvBottomPadding,
+                        railFocus = settingsRailFocus
                     )
                 }
                 entry<Screen.Folder> { key ->
@@ -391,7 +373,8 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                         embedded = television,
                         externalBottomPadding = tvBottomPadding,
                         snackbarUpActive = backStack.lastOrNull() == key,
-                        onSnackbarUpFocusChange = { tvFolderSnackbarUpFocus = it }
+                        onSnackbarUpFocusChange = { tvFolderSnackbarUpFocus = it },
+                        railFocus = homeRailFocus
                     )
                 }
                 entry<Screen.Player> { key ->
@@ -413,21 +396,29 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     }
 
     if (television) {
-        val snackbarUpFocus = when (current) {
-            Screen.Home -> if (tvHomeHasContent) homeFocus else homeTabFocus
+        val activeContentFocus = when (current) {
+            Screen.Home -> if (tvHomeHasContent) homeFocus else if (snackbarAction) snackbarFocus else FocusRequester.Default
             Screen.Settings -> settingsFocus
             is Screen.Folder -> tvFolderSnackbarUpFocus
             is Screen.Player -> FocusRequester.Default
         }
-        TvAppShell(
+        val snackbarUpFocus = when (current) {
+            Screen.Home -> if (tvHomeHasContent) homeFocus else homeRailFocus
+            Screen.Settings -> settingsFocus
+            is Screen.Folder -> tvFolderSnackbarUpFocus
+            is Screen.Player -> FocusRequester.Default
+        }
+        TvVideoPlayerShell(
             current = current,
             snackbarHostState = snackbarHostState,
             snackbarFocus = snackbarFocus,
             snackbarUpFocus = snackbarUpFocus,
-            homeTabFocus = homeTabFocus,
-            snackbarDownOnTopBar = current == Screen.Home && !tvHomeHasContent && snackbarAction,
-            onSelectTab = selectTvTab,
-            onFocusTabContent = { tvFocusTarget = it },
+            homeRailFocus = homeRailFocus,
+            settingsRailFocus = settingsRailFocus,
+            activeRailFocus = activeRailFocus,
+            activeContentFocus = activeContentFocus,
+            onSelectDestination = selectTvDestination,
+            onFocusDestinationContent = { tvFocusTarget = it },
             onSnackbarHeightChange = { tvSnackbarHeight = it },
             modifier = modifier
         ) {
@@ -439,325 +430,286 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
 }
 
 @Composable
-internal fun ListScreen(
-    title: String,
-    focus: FocusRequester,
-    onBack: (() -> Unit)?,
-    listState: LazyListState,
-    barState: TopAppBarState = rememberTopAppBarState(),
-    hasContent: Boolean = true,
-    snackbarFocus: FocusRequester? = null,
-    snackbarAction: Boolean = false,
-    actions: @Composable RowScope.() -> Unit = {},
-    snackbarHost: @Composable () -> Unit = {},
-    content: @Composable (contentPadding: PaddingValues, emptyMinHeight: Dp, nestedScroll: NestedScrollConnection?, canScroll: Boolean, reveal: TopReveal) -> Unit
-) {
-    val windowInfo = currentWindowAdaptiveInfoV2()
-    val margin = if (windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
-        WideMargin
-    } else {
-        CompactMargin
-    }
-    val (scrollBehavior, canScroll) = rememberCollapsibleScrollBehavior(listState, barState)
-    val reveal = rememberTopReveal(listState, barState)
-    val contentInsets = ScaffoldDefaults.contentWindowInsets
-    var snackbarHeight by remember { mutableIntStateOf(0) }
-    BoxWithConstraints {
-        val layoutDirection = LocalLayoutDirection.current
-        val insets = contentInsets.asPaddingValues()
-        val safeWidth = maxWidth - insets.calculateStartPadding(layoutDirection) - insets.calculateEndPadding(layoutDirection)
-        val sideMargin = ((safeWidth - MaxListWidth) / 2).coerceAtLeast(margin)
-        val barSidePadding = (sideMargin - CompactMargin).coerceAtLeast(0.dp)
-        val backDown = when {
-            hasContent -> focus
-            snackbarAction && snackbarFocus != null -> snackbarFocus
-            else -> FocusRequester.Default
-        }
-        Scaffold(
-            topBar = {
-                MediumFlexibleTopAppBar(
-                    title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = {
-                        if (onBack != null) {
-                            BarAction(
-                                icon = R.drawable.ic_arrow_back,
-                                label = stringResource(R.string.back),
-                                onClick = onBack,
-                                modifier = Modifier.focusProperties { down = backDown }
-                            )
-                        }
-                    },
-                    actions = actions,
-                    windowInsets = TopAppBarDefaults.windowInsets
-                        .add(WindowInsets(left = barSidePadding, right = barSidePadding)),
-                    scrollBehavior = scrollBehavior
-                )
-            },
-            snackbarHost = {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = (sideMargin - SnackbarMargin).coerceAtLeast(0.dp))
-                        .onSizeChanged { snackbarHeight = it.height }
-                ) {
-                    snackbarHost()
-                }
-            },
-            contentWindowInsets = contentInsets
-        ) { padding ->
-            val density = LocalDensity.current
-            val contentPadding = PaddingValues(
-                start = padding.calculateStartPadding(layoutDirection) + sideMargin,
-                top = padding.calculateTopPadding(),
-                end = padding.calculateEndPadding(layoutDirection) + sideMargin,
-                bottom = padding.calculateBottomPadding() + margin + with(density) { snackbarHeight.toDp() }
-            )
-            val emptyMinHeight = with(density) {
-                val topPx = contentPadding.calculateTopPadding().roundToPx()
-                val bottomPx = contentPadding.calculateBottomPadding().roundToPx()
-                (constraints.maxHeight - topPx - bottomPx + barState.heightOffset.roundToInt()).coerceAtLeast(0).toDp()
-            }
-            content(contentPadding, emptyMinHeight, scrollBehavior?.nestedScrollConnection, canScroll, reveal)
-        }
-    }
-}
-
-@Composable
-internal fun isTelevision(): Boolean {
-    val context = LocalContext.current
-    return remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
-}
-
-@Composable
-internal fun tvOverscan(): WindowInsets = if (isTelevision()) {
-    WindowInsets(TvOverscanHorizontal, TvOverscanVertical, TvOverscanHorizontal, TvOverscanVertical)
-} else {
-    WindowInsets(0)
-}
-
-@Composable
-internal fun rememberInitialFocus(ready: Boolean, focus: FocusRequester) {
-    val inputModeManager = LocalInputModeManager.current
-    LaunchedEffect(ready) {
-        if (ready && inputModeManager.inputMode == InputMode.Keyboard) focus.requestFocus()
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ActionTooltip(
-    label: String,
-    position: TooltipAnchorPosition = TooltipAnchorPosition.Above,
+private fun TvVideoPlayerShell(
+    current: Screen,
+    snackbarHostState: SnackbarHostState,
+    snackbarFocus: FocusRequester,
+    snackbarUpFocus: FocusRequester,
+    homeRailFocus: FocusRequester,
+    settingsRailFocus: FocusRequester,
+    activeRailFocus: FocusRequester,
+    activeContentFocus: FocusRequester,
+    onSelectDestination: (Screen) -> Unit,
+    onFocusDestinationContent: (Screen) -> Unit,
+    onSnackbarHeightChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    if (isTelevision()) {
-        content()
-    } else {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(position),
-            tooltip = { PlainTooltip { Text(text = label) } },
-            state = rememberTooltipState(),
-            content = content
-        )
+    val playing = current is Screen.Player
+    if (playing) {
+        Box(modifier = modifier.fillMaxSize()) {
+            content()
+        }
+        return
     }
-}
+    val activeDestination = if (current == Screen.Settings) TvDestination.Settings else TvDestination.Home
+    val autoSwitchOnFocus = current == Screen.Home || current == Screen.Settings
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun BarAction(
-    @DrawableRes icon: Int,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    ActionTooltip(label = label, position = TooltipAnchorPosition.Below) {
-        IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
-            Icon(painter = painterResource(icon), contentDescription = label)
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val wide = maxWidth >= TvWideBreakpoint
+            val railExpanded = maxWidth >= TvRailExpandedBreakpoint
+            val railState = rememberWideNavigationRailState(
+                initialValue = if (railExpanded) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed
+            )
+            LaunchedEffect(railExpanded) {
+                if (railExpanded) railState.expand() else railState.collapse()
+            }
+            val horizontalOverscan = if (wide) TvOverscanHorizontal else CompactMargin
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = horizontalOverscan, vertical = TvOverscanVertical)
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    TvNavigationRail(
+                        activeDestination = activeDestination,
+                        railExpanded = railExpanded,
+                        railState = railState,
+                        homeRailFocus = homeRailFocus,
+                        settingsRailFocus = settingsRailFocus,
+                        activeRailFocus = activeRailFocus,
+                        activeContentFocus = activeContentFocus,
+                        onFocusDestination = { destination ->
+                            if (autoSwitchOnFocus && destination != activeDestination) {
+                                onSelectDestination(destination.screen)
+                            }
+                        },
+                        onClickDestination = { destination ->
+                            if (destination.screen == current) {
+                                activeContentFocus.requestFocusSafely()
+                            } else {
+                                onSelectDestination(destination.screen)
+                                onFocusDestinationContent(destination.screen)
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.width(if (wide) WideMargin else SmallSpacing))
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        TvPivotScroll(content = content)
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .onSizeChanged { onSnackbarHeightChange(it.height) }
+                ) {
+                    TvSnackbarHost(
+                        hostState = snackbarHostState,
+                        actionFocus = snackbarFocus,
+                        upFocus = snackbarUpFocus,
+                        leftFocus = activeRailFocus
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun EmptyState(
-    @DrawableRes symbol: Int,
-    title: String,
-    modifier: Modifier = Modifier,
-    action: (@Composable () -> Unit)? = null
+internal fun TvStandaloneShell(
+    activeDestination: TvDestination,
+    homeRailFocus: FocusRequester,
+    contentFocus: FocusRequester,
+    onSelectDestination: (TvDestination) -> Unit,
+    snackbarHostState: SnackbarHostState?,
+    snackbarFocus: FocusRequester,
+    snackbarUpFocus: FocusRequester,
+    snackbarHost: @Composable () -> Unit,
+    autoSwitchOnFocus: Boolean = true,
+    content: @Composable (bottomPadding: Dp) -> Unit
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = ContentMargin, vertical = EmptyPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(SmallSpacing, Alignment.CenterVertically)
+    val settingsRailFocus = remember { FocusRequester() }
+    val activeRailFocus = if (activeDestination == TvDestination.Settings) settingsRailFocus else homeRailFocus
+    var snackbarHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
-        Icon(
-            painter = painterResource(symbol),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(EmptyIconSize)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-        if (action != null) Box(modifier = Modifier.padding(top = SmallSpacing)) { action() }
-    }
-}
-
-@Composable
-internal fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier
-            .padding(start = ContentMargin, top = HeaderSpacing, end = ContentMargin, bottom = SmallSpacing)
-            .semantics { heading() }
-    )
-}
-
-@Composable
-internal fun <T> OptionDialog(
-    title: String,
-    options: List<T>,
-    current: T,
-    onDismiss: () -> Unit,
-    onSelect: (T) -> Unit,
-    label: @Composable (T) -> String,
-    extraButton: (@Composable () -> Unit)? = null
-) {
-    val parentInput = LocalInputModeManager.current
-    val focus = remember { FocusRequester() }
-    val scrollState = rememberScrollState()
-    val focusedIndex = options.indexOf(current).takeIf { it >= 0 } ?: 0
-    val colors = ListItemDefaults.colors(
-        containerColor = Color.Transparent,
-        selectedContainerColor = Color.Transparent,
-        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-        selectedLeadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    val rowPadding = PaddingValues(
-        top = ListItemDefaults.ContentPadding.calculateTopPadding(),
-        bottom = ListItemDefaults.ContentPadding.calculateBottomPadding()
-    )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            val dialogInput = LocalInputModeManager.current
-            TextButton(
-                onClick = onDismiss,
-                shapes = ButtonDefaults.shapes(),
-                modifier = if (options.isEmpty()) Modifier.focusRequester(focus) else Modifier
-            ) {
-                Text(text = stringResource(R.string.ok))
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val wide = maxWidth >= TvWideBreakpoint
+            val railExpanded = maxWidth >= TvRailExpandedBreakpoint
+            val railState = rememberWideNavigationRailState(
+                initialValue = if (railExpanded) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed
+            )
+            LaunchedEffect(railExpanded) {
+                if (railExpanded) railState.expand() else railState.collapse()
             }
-            LaunchedEffect(Unit) {
-                if (parentInput.inputMode == InputMode.Keyboard || dialogInput.inputMode == InputMode.Keyboard) {
-                    focus.requestFocus()
-                }
-            }
-        },
-        dismissButton = extraButton,
-        title = { Text(text = title) },
-        text = {
-            Column(
+            val horizontalOverscan = if (wide) TvOverscanHorizontal else CompactMargin
+            val bottomPadding = ContentMargin + with(density) { snackbarHeight.toDp() }
+
+            Box(
                 modifier = Modifier
-                    .verticalScroll(scrollState, enabled = scrollState.canScrollForward || scrollState.canScrollBackward)
-                    .selectableGroup()
+                    .fillMaxSize()
+                    .padding(horizontal = horizontalOverscan, vertical = TvOverscanVertical)
             ) {
-                options.forEachIndexed { index, option ->
-                    val selected = option == current
-                    ListItem(
-                        selected = selected,
-                        onClick = { onSelect(option) },
-                        colors = colors,
-                        contentPadding = rowPadding,
-                        modifier = if (index == focusedIndex) Modifier.focusRequester(focus) else Modifier,
-                        leadingContent = { RadioButton(selected = selected, onClick = null) }
+                Row(modifier = Modifier.fillMaxSize()) {
+                    TvNavigationRail(
+                        activeDestination = activeDestination,
+                        railExpanded = railExpanded,
+                        railState = railState,
+                        homeRailFocus = homeRailFocus,
+                        settingsRailFocus = settingsRailFocus,
+                        activeRailFocus = activeRailFocus,
+                        activeContentFocus = contentFocus,
+                        onFocusDestination = { destination ->
+                            if (autoSwitchOnFocus && destination != activeDestination) {
+                                onSelectDestination(destination)
+                            }
+                        },
+                        onClickDestination = { destination ->
+                            if (destination == activeDestination) {
+                                contentFocus.requestFocusSafely()
+                            } else {
+                                onSelectDestination(destination)
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.width(if (wide) WideMargin else SmallSpacing))
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     ) {
-                        Text(text = label(option))
+                        TvPivotScroll { content(bottomPadding) }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .onSizeChanged { snackbarHeight = it.height }
+                ) {
+                    if (snackbarHostState != null) {
+                        TvSnackbarHost(
+                            hostState = snackbarHostState,
+                            actionFocus = snackbarFocus,
+                            upFocus = snackbarUpFocus,
+                            leftFocus = activeRailFocus
+                        )
+                    } else {
+                        snackbarHost()
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TvNavigationRail(
+    activeDestination: TvDestination,
+    railExpanded: Boolean,
+    railState: androidx.compose.material3.WideNavigationRailState,
+    homeRailFocus: FocusRequester,
+    settingsRailFocus: FocusRequester,
+    activeRailFocus: FocusRequester,
+    activeContentFocus: FocusRequester,
+    onFocusDestination: (TvDestination) -> Unit,
+    onClickDestination: (TvDestination) -> Unit
+) {
+    WideNavigationRail(
+        state = railState,
+        windowInsets = WindowInsets(0),
+        contentPadding = PaddingValues(0.dp),
+        header = if (railExpanded) {
+            {
+                Row(
+                    modifier = Modifier.padding(
+                        start = TvRailHeaderStartPadding,
+                        top = SmallSpacing,
+                        end = TvRailHeaderStartPadding
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_play_circle),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(TvBrandIconSize)
+                    )
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            null
         },
-        properties = dialogProperties()
-    )
-}
-
-@Composable
-internal fun dialogProperties() = DialogProperties(
-    blurBehindRadius = DialogBlurRadius,
-    scrimAlpha = if (LocalWindowInfo.current.isCrossWindowBlurEnabled) BLURRED_SCRIM_ALPHA else ScrimDefaults.color.alpha
-)
-
-@Composable
-private fun rememberCollapsibleScrollBehavior(
-    listState: LazyListState,
-    barState: TopAppBarState
-): Pair<TopAppBarScrollBehavior?, Boolean> {
-    val canScrollState = remember(listState, barState) {
-        derivedStateOf {
-            listState.canScrollForward || listState.canScrollBackward || barState.heightOffset < 0f
+        modifier = Modifier
+            .fillMaxHeight()
+            .focusProperties {
+                onEnter = { activeRailFocus.requestFocusSafely() }
+            }
+            .focusGroup()
+    ) {
+        TvDestination.entries.forEach { destination ->
+            val selected = destination == activeDestination
+            val itemFocus = if (destination == TvDestination.Home) homeRailFocus else settingsRailFocus
+            WideNavigationRailItem(
+                selected = selected,
+                onClick = { onClickDestination(destination) },
+                icon = {
+                    Icon(
+                        painter = painterResource(destination.iconRes),
+                        contentDescription = null
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(destination.labelRes),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                railExpanded = railExpanded,
+                modifier = Modifier
+                    .focusRequester(itemFocus)
+                    .onFocusChanged { state ->
+                        if (state.hasFocus) onFocusDestination(destination)
+                    }
+                    .focusProperties { end = activeContentFocus }
+                    .tvFocusScale(focusedScale = TV_RAIL_ITEM_FOCUS_SCALE)
+            )
         }
     }
-    LaunchedEffect(listState, barState) {
-        snapshotFlow {
-            if (barState.heightOffset >= 0f || listState.isScrollInProgress ||
-                listState.canScrollForward || listState.canScrollBackward
-            ) {
-                false
-            } else {
-                val info = listState.layoutInfo
-                val visible = info.visibleItemsInfo
-                val expandedViewport = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding + barState.heightOffset
-                val contentHeight = if (visible.isEmpty()) 0 else (visible.last().offset + visible.last().size) - visible.first().offset
-                visible.size == info.totalItemsCount && contentHeight <= expandedViewport
-            }
-        }.collect { fitsExpanded ->
-            if (fitsExpanded) {
-                barState.heightOffset = 0f
-                barState.contentOffset = 0f
-            }
-        }
-    }
-    val canScrollLambda = remember(canScrollState) { { canScrollState.value } }
-    val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        state = barState,
-        canScroll = canScrollLambda
-    )
-    val canScroll = canScrollState.value
-    return behavior.takeIf { canScroll } to canScroll
 }
 
-@Composable
-internal fun listItemColors() = MaterialTheme.colorScheme.surfaceContainer.let { container ->
-    ListItemDefaults.segmentedColors(containerColor = container, disabledContainerColor = container)
-}
+private fun tvDestinationIndex(sceneKey: Any): Int? =
+    TvDestination.entries.indexOfFirst { it.screen.toString() == sceneKey }.takeIf { it >= 0 }
 
 private fun askForNotifications(context: Context, activity: Activity?): Boolean =
     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
         activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false
-
-internal class TopReveal(scope: CoroutineScope, listState: LazyListState, barState: TopAppBarState) {
-    val modifier = Modifier.onFocusEvent { state ->
-        if (state.hasFocus) scope.reveal(listState, barState)
-    }
-}
-
-@Composable
-private fun rememberTopReveal(listState: LazyListState, barState: TopAppBarState): TopReveal {
-    val scope = rememberCoroutineScope()
-    return remember(listState, barState, scope) { TopReveal(scope, listState, barState) }
-}
-
-private fun CoroutineScope.reveal(listState: LazyListState, barState: TopAppBarState) {
-    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 && barState.heightOffset == 0f) return
-    launch {
-        listState.animateScrollToItem(0)
-        barState.heightOffset = 0f
-        barState.contentOffset = 0f
-    }
-}

@@ -51,7 +51,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
@@ -90,7 +90,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -131,7 +130,6 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.fileName
 import com.vasilispngs.videoplayer.player.SurfaceFrameRateController
@@ -141,6 +139,18 @@ import com.vasilispngs.videoplayer.player.buildPlayer
 import com.vasilispngs.videoplayer.player.detectFrameRate
 import com.vasilispngs.videoplayer.player.matchFrameRate
 import com.vasilispngs.videoplayer.player.text
+import com.vasilispngs.videoplayer.ui.components.ActionTooltip
+import com.vasilispngs.videoplayer.ui.components.BarAction
+import com.vasilispngs.videoplayer.ui.components.ContentMargin
+import com.vasilispngs.videoplayer.ui.components.EmptyState
+import com.vasilispngs.videoplayer.ui.components.OptionDialog
+import com.vasilispngs.videoplayer.ui.components.SmallSpacing
+import com.vasilispngs.videoplayer.ui.components.TABULAR_FIGURES
+import com.vasilispngs.videoplayer.ui.components.TV_BUTTON_FOCUS_SCALE
+import com.vasilispngs.videoplayer.ui.components.isTelevision
+import com.vasilispngs.videoplayer.ui.components.requestFocusSafely
+import com.vasilispngs.videoplayer.ui.components.tvFocusScale
+import com.vasilispngs.videoplayer.ui.components.tvOverscan
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -776,73 +786,48 @@ internal fun PlayerContent(
     when (menu) {
         Menu.Audio -> {
             val current = tracks.audio.firstOrNull(Tracks.Group::isSelected)
-            if (television) {
-                TvOptionDialog<Tracks.Group?>(
-                    title = stringResource(R.string.audio),
-                    options = tracks.audio,
-                    current = current,
-                    onDismiss = { menu = null },
-                    onSelect = { group -> group?.let(onSelectAudio) },
-                    label = { group -> group?.let { trackName(it) }.orEmpty() }
-                )
-            } else {
-                OptionDialog<Tracks.Group?>(
-                    title = stringResource(R.string.audio),
-                    options = tracks.audio,
-                    current = current,
-                    onDismiss = { menu = null },
-                    onSelect = { group -> group?.let(onSelectAudio) },
-                    label = { group -> group?.let { trackName(it) }.orEmpty() }
-                )
-            }
+            OptionDialog<Tracks.Group?>(
+                title = stringResource(R.string.audio),
+                options = tracks.audio,
+                current = current,
+                onDismiss = { menu = null },
+                onSelect = { group -> group?.let(onSelectAudio) },
+                label = { group -> group?.let { trackName(it) }.orEmpty() },
+                television = television
+            )
         }
         Menu.Subtitles -> {
             val current = tracks.text.firstOrNull(Tracks.Group::isSelected)
-            if (television) {
-                TvOptionDialog<Tracks.Group?>(
-                    title = stringResource(R.string.subtitles),
-                    options = listOf(null) + tracks.text,
-                    current = current,
-                    onDismiss = { menu = null },
-                    onSelect = onSelectText,
-                    label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
-                    extraActionLabel = stringResource(R.string.subtitle_sync),
-                    extraActionEnabled = current != null,
-                    onExtraAction = {
-                        menu = null
-                        controls = false
-                        syncing = true
+            OptionDialog<Tracks.Group?>(
+                title = stringResource(R.string.subtitles),
+                options = listOf(null) + tracks.text,
+                current = current,
+                onDismiss = { menu = null },
+                onSelect = onSelectText,
+                label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
+                television = television,
+                extraButton = {
+                    TextButton(
+                        onClick = {
+                            menu = null
+                            controls = false
+                            syncing = true
+                        },
+                        enabled = current != null,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier
+                            .focusProperties { canFocus = current != null }
+                            .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
+                    ) {
+                        Text(text = stringResource(R.string.subtitle_sync))
                     }
-                )
-            } else {
-                OptionDialog<Tracks.Group?>(
-                    title = stringResource(R.string.subtitles),
-                    options = listOf(null) + tracks.text,
-                    current = current,
-                    onDismiss = { menu = null },
-                    onSelect = onSelectText,
-                    label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
-                    extraButton = {
-                        TextButton(
-                            onClick = {
-                                menu = null
-                                controls = false
-                                syncing = true
-                            },
-                            enabled = current != null,
-                            shapes = ButtonDefaults.shapes()
-                        ) {
-                            Text(text = stringResource(R.string.subtitle_sync))
-                        }
-                    }
-                )
-            }
+                }
+            )
         }
         null -> Unit
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OverlayAction(
     @DrawableRes icon: Int,
@@ -852,19 +837,16 @@ private fun OverlayAction(
     enabled: Boolean = true,
     television: Boolean = isTelevision()
 ) {
-    if (television) {
-        TvOverlayIconButton(
-            icon = icon,
-            label = label,
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled
-        )
-        return
-    }
     val description = stringResource(label)
-    ActionTooltip(label = description, position = TooltipAnchorPosition.Below) {
-        FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
+    ActionTooltip(label = description, tooltipAbove = false) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = modifier
+                .focusProperties { canFocus = enabled }
+                .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE),
+            enabled = enabled
+        ) {
             Icon(painter = painterResource(icon), contentDescription = description)
         }
     }
@@ -879,31 +861,22 @@ internal fun SubtitleSync(
     modifier: Modifier = Modifier,
     television: Boolean = isTelevision()
 ) {
-    if (television) {
-        TvSubtitleSync(
-            delayMs = delayMs,
-            onShift = onShift,
-            onReset = onReset,
-            onClose = onClose,
-            modifier = modifier
-        )
-        return
-    }
     val focus = remember { FocusRequester() }
     val windowInfo = LocalWindowInfo.current
     var focusedOnWindow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { focus.requestFocusSafely() }
     LaunchedEffect(windowInfo.isWindowFocused) {
         if (windowInfo.isWindowFocused && !focusedOnWindow) {
             focusedOnWindow = true
-            val _ = runCatching { focus.requestFocus() }
+            focus.requestFocusSafely()
         }
     }
     HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
         BarAction(
             icon = R.drawable.ic_remove,
             label = stringResource(R.string.subtitle_sync_earlier),
-            onClick = { onShift(false) }
+            onClick = { onShift(false) },
+            modifier = Modifier.tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
         )
         Column(
             modifier = Modifier.padding(horizontal = ContentMargin),
@@ -919,21 +892,27 @@ internal fun SubtitleSync(
             icon = R.drawable.ic_add,
             label = stringResource(R.string.subtitle_sync_later),
             onClick = { onShift(true) },
-            modifier = Modifier.focusRequester(focus)
+            modifier = Modifier
+                .focusRequester(focus)
+                .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
         )
         BarAction(
             icon = R.drawable.ic_restart_alt,
             label = stringResource(R.string.subtitle_sync_reset),
             onClick = {
-                focus.requestFocus()
+                focus.requestFocusSafely()
                 onReset()
             },
-            enabled = delayMs != 0L
+            enabled = delayMs != 0L,
+            modifier = Modifier
+                .focusProperties { canFocus = delayMs != 0L }
+                .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
         )
         BarAction(
             icon = R.drawable.ic_close,
             label = stringResource(R.string.close),
-            onClick = onClose
+            onClick = onClose,
+            modifier = Modifier.tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
         )
     }
 }
@@ -950,23 +929,12 @@ private fun NextVideo(
     var remaining by remember { mutableIntStateOf(NEXT_COUNTDOWN_SECONDS) }
     val play by rememberUpdatedState(onPlay)
     LaunchedEffect(Unit) {
-        focus.requestFocus()
+        focus.requestFocusSafely()
         while (remaining > 0) {
             delay(1.seconds)
             remaining--
         }
         play()
-    }
-    if (television) {
-        TvNextVideo(
-            name = name,
-            remaining = remaining,
-            focus = focus,
-            onPlay = onPlay,
-            onCancel = onCancel,
-            modifier = modifier
-        )
-        return
     }
     Card(modifier = modifier) {
         Column(modifier = Modifier.padding(ContentMargin), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
@@ -981,10 +949,20 @@ private fun NextVideo(
                 horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(onClick = onPlay, shapes = ButtonDefaults.shapes(), modifier = Modifier.focusRequester(focus)) {
+                Button(
+                    onClick = onPlay,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .focusRequester(focus)
+                        .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
+                ) {
                     Text(text = stringResource(R.string.play))
                 }
-                TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) {
+                TextButton(
+                    onClick = onCancel,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
+                ) {
                     Text(text = stringResource(R.string.cancel))
                 }
             }
@@ -999,15 +977,17 @@ private fun FrameRateNotice(
     television: Boolean = isTelevision()
 ) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    if (television) {
-        TvFrameRateNotice(focus = focus, onPlay = onPlay, modifier = modifier)
-        return
-    }
+    LaunchedEffect(Unit) { focus.requestFocusSafely() }
     Card(modifier = modifier) {
         Column(modifier = Modifier.padding(ContentMargin), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
             Text(text = stringResource(R.string.refresh_rate_changing), style = MaterialTheme.typography.titleMedium)
-            Button(onClick = onPlay, shapes = ButtonDefaults.shapes(), modifier = Modifier.focusRequester(focus)) {
+            Button(
+                onClick = onPlay,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier
+                    .focusRequester(focus)
+                    .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
+            ) {
                 Text(text = stringResource(R.string.play))
             }
         }
@@ -1021,12 +1001,8 @@ internal fun PlaybackError(
     onBack: () -> Unit,
     television: Boolean = isTelevision()
 ) {
-    if (television) {
-        TvPlaybackError(insets = insets, onRetry = onRetry, onBack = onBack)
-        return
-    }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { focus.requestFocusSafely() }
     Box(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(
             modifier = Modifier
@@ -1044,7 +1020,9 @@ internal fun PlaybackError(
                 Button(
                     onClick = onRetry,
                     shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.focusRequester(focus)
+                    modifier = Modifier
+                        .focusRequester(focus)
+                        .tvFocusScale(enabled = television, focusedScale = TV_BUTTON_FOCUS_SCALE)
                 ) {
                     Text(text = stringResource(R.string.try_again))
                 }
@@ -1057,7 +1035,7 @@ internal fun PlaybackError(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start)),
-            television = false
+            television = television
         )
     }
 }
@@ -1128,6 +1106,7 @@ private fun PlayerPlayPauseButton(
         modifier = modifier
             .then(if (compact) Modifier else Modifier.size(IconButtonDefaults.mediumContainerSize()))
             .focusRequester(playFocus)
+            .tvFocusScale(enabled = compact, focusedScale = TV_BUTTON_FOCUS_SCALE)
             .then(
                 if (onDirectionalSeek != null) {
                     Modifier.onPreviewKeyEvent { event ->
@@ -1246,7 +1225,7 @@ internal fun PlayerBottomControls(
                 Text(
                     text = title,
                     modifier = Modifier.padding(bottom = SmallSpacing),
-                    style = if (television) TvMaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1273,11 +1252,7 @@ internal fun PlayerBottomControls(
                             modifier = Modifier.padding(end = SmallSpacing),
                             maxLines = 1,
                             softWrap = false,
-                            style = if (television) {
-                                TvMaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES)
-                            } else {
-                                TextStyle(fontFeatureSettings = TABULAR_FIGURES)
-                            }
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES)
                         )
                     } else {
                         PositionText(player, Modifier.padding(end = SmallSpacing))

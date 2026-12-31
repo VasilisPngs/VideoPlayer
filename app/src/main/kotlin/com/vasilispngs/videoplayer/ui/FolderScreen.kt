@@ -6,15 +6,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,14 +44,19 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -50,6 +66,17 @@ import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Playback
 import com.vasilispngs.videoplayer.data.Thumbnails
+import com.vasilispngs.videoplayer.ui.components.ContentMargin
+import com.vasilispngs.videoplayer.ui.components.EmptyState
+import com.vasilispngs.videoplayer.ui.components.ListScreen
+import com.vasilispngs.videoplayer.ui.components.SmallSpacing
+import com.vasilispngs.videoplayer.ui.components.TV_BUTTON_FOCUS_SCALE
+import com.vasilispngs.videoplayer.ui.components.TvMaxPaneWidth
+import com.vasilispngs.videoplayer.ui.components.isTelevision
+import com.vasilispngs.videoplayer.ui.components.listItemColors
+import com.vasilispngs.videoplayer.ui.components.requestFocusSafely
+import com.vasilispngs.videoplayer.ui.components.tryFocus
+import com.vasilispngs.videoplayer.ui.components.tvFocusScale
 import kotlin.math.ceil
 
 @Composable
@@ -69,7 +96,8 @@ fun FolderScreen(
     embedded: Boolean = false,
     externalBottomPadding: Dp = 0.dp,
     snackbarUpActive: Boolean = true,
-    onSnackbarUpFocusChange: (FocusRequester) -> Unit = {}
+    onSnackbarUpFocusChange: (FocusRequester) -> Unit = {},
+    railFocus: FocusRequester? = null
 ) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
@@ -91,7 +119,8 @@ fun FolderScreen(
         embedded = embedded,
         externalBottomPadding = externalBottomPadding,
         snackbarUpActive = snackbarUpActive,
-        onSnackbarUpFocusChange = onSnackbarUpFocusChange
+        onSnackbarUpFocusChange = onSnackbarUpFocusChange,
+        railFocus = railFocus
     )
 }
 
@@ -116,10 +145,12 @@ internal fun FolderContent(
     embedded: Boolean = false,
     externalBottomPadding: Dp = 0.dp,
     snackbarUpActive: Boolean = true,
-    onSnackbarUpFocusChange: (FocusRequester) -> Unit = {}
+    onSnackbarUpFocusChange: (FocusRequester) -> Unit = {},
+    railFocus: FocusRequester? = null
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
-    val hasContent = entries?.any { it.kind != Kind.File } == true || listing is Listing.Failed
+    val lastFocusableIndex = entries?.indexOfLast { it.kind != Kind.File } ?: -1
+    val hasContent = lastFocusableIndex >= 0 || listing is Listing.Failed
     val listState = rememberLazyListState()
     val targetFocus = remember { FocusRequester() }
     var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -154,41 +185,232 @@ internal fun FolderContent(
                     listState.scrollToItem(targetIndex)
                     withFrameNanos { }
                 }
-                if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                if (!targetFocus.tryFocus()) {
                     withFrameNanos { }
-                    if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
-                        val _ = runCatching { focus.requestFocus() }
+                    if (!targetFocus.tryFocus()) {
+                        focus.requestFocusSafely()
                     }
                 }
             } else {
-                val _ = runCatching { focus.requestFocus() }
+                focus.requestFocusSafely()
             }
         }
         if (shouldConsumeReturn) currentReturnedConsumed()
     }
 
     if (television) {
-        TvFolderContent(
-            title = title,
-            listing = listing,
-            thumbnails = thumbnails,
-            listState = listState,
-            focus = focus,
-            targetFocus = targetFocus,
-            focusedKey = focusedKey,
-            onFocusedKeyChange = { focusedKey = it },
-            onOpen = onOpen,
-            onBack = onBack,
-            onRetry = onRetry,
-            progress = progress,
-            snackbarHostState = snackbarHostState,
-            snackbarFocus = snackbarFocus,
-            snackbarHost = snackbarHost,
-            embedded = embedded,
-            externalBottomPadding = externalBottomPadding,
-            snackbarUpActive = snackbarUpActive,
-            onSnackbarUpFocusChange = onSnackbarUpFocusChange
-        )
+        val canScroll by remember(listState) {
+            derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+        }
+        val backFocus = remember { FocusRequester() }
+        val retryFocus = remember { FocusRequester() }
+        val localSnackbarFocus = remember { FocusRequester() }
+        val resolvedSnackbarFocus = snackbarFocus ?: localSnackbarFocus
+        val hasSnackbarAction = snackbarAction || snackbarHostState?.currentSnackbarData?.visuals?.actionLabel != null
+        val upFocus = when {
+            listing is Listing.Failed -> retryFocus
+            hasContent -> focus
+            else -> backFocus
+        }
+        val currentSnackbarUpFocusChange by rememberUpdatedState(onSnackbarUpFocusChange)
+
+        LaunchedEffect(snackbarUpActive, upFocus) {
+            if (snackbarUpActive) currentSnackbarUpFocusChange(upFocus)
+        }
+
+        LaunchedEffect(listing) {
+            when (listing) {
+                Listing.Failed -> retryFocus.requestFocusSafely()
+                is Listing.Loaded if lastFocusableIndex < 0 -> backFocus.requestFocusSafely()
+                else -> Unit
+            }
+        }
+
+        val paneBody: @Composable (Dp) -> Unit = { bottomPadding ->
+            Column(
+                modifier = Modifier
+                    .widthIn(max = TvMaxPaneWidth)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = SmallSpacing, top = SmallSpacing, end = ContentMargin, bottom = SmallSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier
+                            .focusRequester(backFocus)
+                            .focusProperties {
+                                if (railFocus != null) start = railFocus
+                                if (!hasContent && hasSnackbarAction) down = resolvedSnackbarFocus
+                            }
+                            .tvFocusScale(focusedScale = TV_BUTTON_FOCUS_SCALE)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = stringResource(R.string.back)
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() }
+                    )
+                }
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val emptyMinHeight = (maxHeight - SmallSpacing - bottomPadding).coerceAtLeast(0.dp)
+                    LazyColumn(
+                        state = listState,
+                        userScrollEnabled = canScroll,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .focusRequester(focus)
+                            .focusRestorer(),
+                        contentPadding = PaddingValues(
+                            start = ContentMargin,
+                            top = SmallSpacing,
+                            end = ContentMargin,
+                            bottom = bottomPadding
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+                    ) {
+                        when (val current = listing) {
+                            Listing.Loading -> Unit
+                            Listing.Failed -> item(key = EMPTY, contentType = EMPTY) {
+                                EmptyState(
+                                    symbol = R.drawable.ic_warning_large,
+                                    title = stringResource(R.string.folder_failed),
+                                    modifier = Modifier
+                                        .heightIn(min = emptyMinHeight)
+                                        .animateItem(fade, placement, fade)
+                                ) {
+                                    Button(
+                                        onClick = onRetry,
+                                        shapes = ButtonDefaults.shapes(),
+                                        modifier = Modifier
+                                            .focusRequester(retryFocus)
+                                            .then(
+                                                if (hasSnackbarAction) {
+                                                    Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .tvFocusScale(focusedScale = TV_BUTTON_FOCUS_SCALE)
+                                    ) {
+                                        Text(text = stringResource(R.string.try_again))
+                                    }
+                                }
+                            }
+                            is Listing.Loaded if current.entries.isEmpty() -> item(key = EMPTY, contentType = EMPTY) {
+                                EmptyState(
+                                    symbol = R.drawable.ic_folder_large,
+                                    title = stringResource(R.string.folder_empty),
+                                    modifier = Modifier
+                                        .heightIn(min = emptyMinHeight)
+                                        .animateItem(fade, placement, fade)
+                                )
+                            }
+                            is Listing.Loaded -> itemsIndexed(
+                                items = current.entries,
+                                key = { _, entry -> entry.uri.toString() },
+                                contentType = { _, entry -> entry.kind }
+                            ) { index, entry ->
+                                val itemKey = entry.uri.toString()
+                                val saved = if (entry.kind == Kind.Video) progress[itemKey to entry.size] else null
+                                EntryItem(
+                                    entry = entry,
+                                    saved = saved,
+                                    index = index,
+                                    count = current.entries.size,
+                                    thumbnails = thumbnails,
+                                    thumbnailSize = thumbnailSize,
+                                    showProgressOverlay = true,
+                                    onClick = when (entry.kind) {
+                                        Kind.Folder -> {
+                                            {
+                                                focusedKey = itemKey
+                                                onOpen(Screen.Folder(itemKey, entry.name))
+                                            }
+                                        }
+                                        Kind.Video -> {
+                                            {
+                                                focusedKey = itemKey
+                                                onOpen(Screen.Player(itemKey))
+                                            }
+                                        }
+                                        Kind.File -> null
+                                    },
+                                    modifier = Modifier
+                                        .animateItem(fade, placement, fade)
+                                        .tvFocusScale(enabled = entry.kind != Kind.File)
+                                        .then(
+                                            if (entry.kind != Kind.File) {
+                                                Modifier
+                                                    .then(if (itemKey == focusedKey) Modifier.focusRequester(targetFocus) else Modifier)
+                                                    .onFocusEvent { if (it.hasFocus) focusedKey = itemKey }
+                                                    .then(
+                                                        if (index == lastFocusableIndex && hasSnackbarAction) {
+                                                            Modifier.focusProperties { down = resolvedSnackbarFocus }
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                )
+                            }
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = listing is Listing.Loading,
+                        enter = fadeIn(fade),
+                        exit = fadeOut(fade),
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        LoadingIndicator()
+                    }
+                }
+            }
+        }
+
+        if (embedded) {
+            paneBody(ContentMargin + externalBottomPadding)
+        } else {
+            val homeRailFocus = remember { FocusRequester() }
+            TvStandaloneShell(
+                activeDestination = TvDestination.Home,
+                homeRailFocus = homeRailFocus,
+                contentFocus = upFocus,
+                onSelectDestination = { destination ->
+                    if (destination == TvDestination.Home) onBack()
+                },
+                snackbarHostState = snackbarHostState,
+                snackbarFocus = resolvedSnackbarFocus,
+                snackbarUpFocus = upFocus,
+                snackbarHost = snackbarHost,
+                autoSwitchOnFocus = false
+            ) { bottomPadding ->
+                paneBody(bottomPadding)
+            }
+        }
         return
     }
 
@@ -252,6 +474,7 @@ internal fun FolderContent(
                             count = current.entries.size,
                             thumbnails = thumbnails,
                             thumbnailSize = thumbnailSize,
+                            showProgressOverlay = false,
                             onClick = when (entry.kind) {
                                 Kind.Folder -> {
                                     {
@@ -306,9 +529,15 @@ private fun EntryItem(
     count: Int,
     thumbnails: Thumbnails,
     thumbnailSize: Size,
+    showProgressOverlay: Boolean,
     onClick: (() -> Unit)?,
     modifier: Modifier
 ) {
+    val progressFraction = if (showProgressOverlay && saved != null && saved.positionMs > 0 && saved.durationMs > saved.positionMs) {
+        (saved.positionMs.toFloat() / saved.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     val leading = @Composable {
         Thumbnail(
             video = entry.uri.takeIf { entry.kind == Kind.Video },
@@ -318,7 +547,8 @@ private fun EntryItem(
                 Kind.File -> R.drawable.ic_draft
             },
             thumbnails = thumbnails,
-            size = thumbnailSize
+            size = thumbnailSize,
+            progressFraction = progressFraction
         )
     }
     val supporting: (@Composable () -> Unit)? = when {

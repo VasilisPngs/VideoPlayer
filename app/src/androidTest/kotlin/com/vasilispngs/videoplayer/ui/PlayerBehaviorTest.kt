@@ -405,7 +405,7 @@ class PlayerBehaviorTest {
     }
 
     @Test
-    fun tvHomeAndFolderUseComposeForTvComponents() {
+    fun tvHomeUsesMaterialExpressiveRailAndCards() {
         val thumbnails = Thumbnails(InstrumentationRegistry.getInstrumentation().targetContext)
         val volume = Volume("SanDisk", "file:///storage/usb".toUri())
         val playback = Playback(
@@ -445,9 +445,9 @@ class PlayerBehaviorTest {
         compose.waitForIdle()
         assertEquals(Screen.Folder(volume.uri.toString(), volume.name), opened)
 
-        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) }
         compose.waitForIdle()
-        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
         compose.waitForIdle()
         assertTrue(settingsOpened)
     }
@@ -529,7 +529,7 @@ class PlayerBehaviorTest {
     }
 
     @Test
-    fun tvEmptyHomeFocusesHomeTabWithoutOpeningSettings() {
+    fun tvEmptyHomeFocusesHomeRailItemWithoutOpeningSettings() {
         val thumbnails = Thumbnails(InstrumentationRegistry.getInstrumentation().targetContext)
         var settingsOpened = false
 
@@ -562,7 +562,7 @@ class PlayerBehaviorTest {
             hasText(compose.activity.getString(R.string.home)) and isFocused()
         ).assertExists()
 
-        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
         compose.waitForIdle()
         assertTrue(settingsOpened)
     }

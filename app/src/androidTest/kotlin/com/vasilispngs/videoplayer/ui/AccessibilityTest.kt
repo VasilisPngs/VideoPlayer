@@ -52,6 +52,7 @@ import com.vasilispngs.videoplayer.data.Playback
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.data.Thumbnails
 import com.vasilispngs.videoplayer.data.Volume
+import com.vasilispngs.videoplayer.ui.components.isTelevision
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import org.junit.Before
 import org.junit.Rule
