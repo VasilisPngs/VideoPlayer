@@ -12,10 +12,11 @@ room3 = "3.1.0-rc01"
 sqlite = "2.8.0-rc01"
 media3 = "1.12.0-rc02"
 chardet4j = "78.1.0"
+guava = "33.8.0-android"
 kotlinxCoroutines = "1.12.0-rc01"
 kotlinxSerialization = "1.13.0"
 junit4 = "4.13.2"
-robolectric = "4.18.1"
+robolectric = "4.19"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
@@ -51,6 +52,7 @@ androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchm
 androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 chardet4j = { group = "com.sigpwned", name = "chardet4j", version.ref = "chardet4j" }
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlinxSerialization" }

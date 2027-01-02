@@ -137,6 +137,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.chardet4j)
+    constraints {
+        implementation(libs.guava)
+    }
     ksp(libs.androidx.room3.compiler)
     baselineProfile(project(":baselineprofile"))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
