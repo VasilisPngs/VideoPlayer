@@ -7,6 +7,9 @@ on:
     paths-ignore:
       - '**.md'
       - '.agents/**'
+      - '.github/workflows/codeql.yml'
+  schedule:
+    - cron: '0 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -27,6 +30,7 @@ env:
 jobs:
   audit:
     name: Static audit
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -42,19 +46,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      run: ${{ steps.gate.outputs.run }}
       cache-key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
 
     steps:
+      - name: Check trigger
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          FF_DATE="$(gh api "repos/FFmpeg/FFmpeg/commits/$FFMPEG_BRANCH" --jq '.commit.committer.date')"
+          ASSET_DATE="$(gh api "repos/$REPO/releases/tags/VideoPlayer" --jq '.assets[] | select(.name == "VideoPlayer.apk") | .updated_at' 2>/dev/null || true)"
+          echo "FFmpeg $FFMPEG_BRANCH latest commit: $FF_DATE | Release APK updated: ${ASSET_DATE:-none}"
+          if [ -z "$ASSET_DATE" ] || [[ "$FF_DATE" > "$ASSET_DATE" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v7
 
       - name: Find Media3 version and FFmpeg revision
+        if: steps.gate.outputs.run == 'true'
         id: media3
         run: |
           echo "version=$(grep -oP '^media3 = "\K[^"]+' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
           echo "ffmpeg=$(git ls-remote --exit-code https://github.com/FFmpeg/FFmpeg.git "refs/heads/$FFMPEG_BRANCH" | cut -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Check FFmpeg audio decoders cache
+        if: steps.gate.outputs.run == 'true'
         id: ffmpeg
         uses: actions/cache/restore@v6
         with:
@@ -63,7 +91,7 @@ jobs:
           lookup-only: true
 
       - name: Set up JDK for Media3
-        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        if: steps.gate.outputs.run == 'true' && steps.ffmpeg.outputs.cache-hit != 'true'
         id: media3-jdk
         uses: actions/setup-java@v6
         with:
@@ -71,7 +99,7 @@ jobs:
           java-version: ${{ env.MEDIA3_JAVA_VERSION }}
 
       - name: Build FFmpeg audio decoders
-        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        if: steps.gate.outputs.run == 'true' && steps.ffmpeg.outputs.cache-hit != 'true'
         env:
           MEDIA3_JAVA_HOME: ${{ steps.media3-jdk.outputs.path }}
         run: |
@@ -80,7 +108,7 @@ jobs:
           .github/scripts/build-ffmpeg.sh
 
       - name: Save FFmpeg audio decoders
-        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        if: steps.gate.outputs.run == 'true' && steps.ffmpeg.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: app/libs
@@ -89,6 +117,7 @@ jobs:
   verify:
     name: Lint, unit and accessibility tests
     needs: [ffmpeg]
+    if: needs.ffmpeg.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -182,6 +211,7 @@ jobs:
   verify-tv:
     name: Android TV tests
     needs: [ffmpeg]
+    if: needs.ffmpeg.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -301,6 +331,7 @@ jobs:
   baseline:
     name: Baseline Profile (${{ matrix.test }})
     needs: [ffmpeg]
+    if: needs.ffmpeg.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -404,6 +435,14 @@ jobs:
   publish:
     name: Build and publish release
     needs: [ffmpeg, audit, verify, verify-tv, baseline]
+    if: >-
+      always() &&
+      needs.ffmpeg.outputs.run == 'true' &&
+      needs.ffmpeg.result == 'success' &&
+      (needs.audit.result == 'success' || needs.audit.result == 'skipped') &&
+      needs.verify.result == 'success' &&
+      needs.verify-tv.result == 'success' &&
+      needs.baseline.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
