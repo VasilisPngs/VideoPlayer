@@ -163,7 +163,7 @@ internal fun TvVideoPlayerShell(
                         hostState = snackbarHostState,
                         actionFocus = snackbarFocus,
                         upFocus = snackbarUpFocus,
-                        leftFocus = activeRailFocus
+                        startFocus = activeRailFocus
                     )
                 }
             }
@@ -255,7 +255,7 @@ internal fun TvStandaloneShell(
                             hostState = snackbarHostState,
                             actionFocus = snackbarFocus,
                             upFocus = snackbarUpFocus,
-                            leftFocus = activeRailFocus
+                            startFocus = activeRailFocus
                         )
                     } else {
                         snackbarHost()

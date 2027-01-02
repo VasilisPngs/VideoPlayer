@@ -220,7 +220,11 @@ internal fun HomeContent(
     LaunchedEffect(loaded, returnedUri, focusableIndices) {
         if (!loaded) return@LaunchedEffect
         val pendingReturn = returnedUri ?: return@LaunchedEffect
-        val returnIndex = focusableIndices[pendingReturn] ?: return@LaunchedEffect
+        val returnIndex = focusableIndices[pendingReturn]
+        if (returnIndex == null) {
+            currentReturnedConsumed()
+            return@LaunchedEffect
+        }
         if (focusedKey != pendingReturn) {
             focusedKey = pendingReturn
             withFrameNanos { }

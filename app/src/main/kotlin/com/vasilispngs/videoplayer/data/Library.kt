@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Locale
 
@@ -30,7 +31,7 @@ internal fun List<Playback>.onMounted(volumes: List<Volume>): List<Playback> =
 
 internal suspend fun List<Playback>.partitionMountedExisting(
     volumes: List<Volume>,
-    fileExists: (File) -> Boolean = File::isFile
+    fileMatches: (File, Long) -> Boolean = { file, size -> file.isFile && file.length() == size }
 ): Pair<List<Playback>, List<Playback>> =
     withContext(Dispatchers.IO) {
         val mounted = onMounted(volumes)
@@ -42,7 +43,7 @@ internal suspend fun List<Playback>.partitionMountedExisting(
         val missing = mutableListOf<Playback>()
         mounted.forEach { row ->
             val volumeDir = readable.firstOrNull { row.uri.startsWith(it.first) }?.second
-            if (volumeDir == null || runCatching { fileExists(row.uri.toUri().toFile()) }.getOrDefault(false)) {
+            if (volumeDir == null || runCatching { fileMatches(row.uri.toUri().toFile(), row.size) }.getOrDefault(false)) {
                 existing += row
             } else if (runCatching { volumeDir.listFiles() != null }.getOrDefault(false)) {
                 missing += row
@@ -88,7 +89,11 @@ class Library(private val context: Context) {
             .sortedWith(entryOrder)
     }
 
-    suspend fun size(uri: Uri): Long = withContext(Dispatchers.IO) { uri.toFile().length() }
+    suspend fun size(uri: Uri): Long = withContext(Dispatchers.IO) {
+        val file = uri.toFile()
+        if (!file.isFile) throw FileNotFoundException(uri.toString())
+        file.length()
+    }
 
     suspend fun head(uri: Uri, bytes: Int): ByteArray = withContext(Dispatchers.IO) {
         uri.toFile().inputStream().use { it.readNBytes(bytes) }

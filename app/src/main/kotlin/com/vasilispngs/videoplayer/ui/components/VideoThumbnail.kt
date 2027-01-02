@@ -71,7 +71,7 @@ internal fun ThumbnailFrame(
     modifier: Modifier = Modifier
 ) {
     val image by produceState(video?.let { thumbnails.cached(it, size) }, video, size) {
-        value = video?.let { thumbnails.cached(it, size) ?: thumbnails.load(it, size) }
+        value = video?.let { thumbnails.load(it, size) }
     }
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     Box(

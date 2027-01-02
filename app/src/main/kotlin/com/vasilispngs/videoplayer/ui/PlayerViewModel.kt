@@ -25,6 +25,7 @@ import com.vasilispngs.videoplayer.player.text
 import com.vasilispngs.videoplayer.player.trackKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val FINISHED_FRACTION = 0.95
 private const val SUBTITLE_DELAY_STEP_MS = 100L
@@ -47,7 +50,9 @@ class PlayerViewModel(
 ) : ViewModel() {
     private val delayMs = MutableStateFlow(0L)
     private val failed = MutableStateFlow(false)
+    private val saveLock = Mutex()
     private var memory: Playback? = null
+    private var resumePositionMs: Long? = null
     private var prepared = false
     private var autoplay = true
 
@@ -82,7 +87,7 @@ class PlayerViewModel(
             return StartResult(pausedOnResume = false, detectFrameRate = false)
         }
         val saved = checkNotNull(memory)
-        player.setMediaItem(item, saved.positionMs)
+        player.setMediaItem(item, resumePositionMs ?: saved.positionMs)
         prepared = true
         player.prepare()
         val initialTracks = player.tracks()
@@ -105,7 +110,7 @@ class PlayerViewModel(
         val base = (if (prepared) snapshot(player) else null) ?: memory ?: return
         val updated = base.copy(audioTrack = group.trackKey())
         memory = updated
-        appScope.launch { playback.save(updated) }
+        persist(updated)
     }
 
     fun selectText(player: Player, group: Tracks.Group?) {
@@ -113,23 +118,34 @@ class PlayerViewModel(
         val base = (if (prepared) snapshot(player) else null) ?: memory ?: return
         val updated = base.copy(textChosen = true, textTrack = group?.trackKey())
         memory = updated
-        appScope.launch { playback.save(updated) }
+        persist(updated)
     }
 
     fun checkpoint(player: Player) {
         if (!prepared || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return
         val update = snapshot(player) ?: return
         memory = update
-        appScope.launch { playback.save(update) }
+        persist(update)
     }
 
     fun stop(player: Player) {
         autoplay = false
         if (!prepared) return
         prepared = false
+        resumePositionMs = if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
+            player.currentPosition.coerceAtLeast(0L)
+        } else {
+            null
+        }
         val update = snapshot(player) ?: return
         memory = update
-        appScope.launch { playback.save(update) }
+        persist(update)
+    }
+
+    private fun persist(update: Playback) {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            saveLock.withLock { playback.save(update) }
+        }
     }
 
     private fun restoreTracks(player: Player, saved: Playback, tracks: Tracks) {
@@ -175,16 +191,19 @@ class PlayerViewModel(
         val size = siblings.firstOrNull { it.uri == uri }?.size ?: library.size(uri)
         val videos = siblings.filter { it.kind == Kind.Video }
         val index = videos.indexOfFirst { it.uri == uri }
-        next = if (index >= 0) videos.getOrNull(index + 1)?.uri else null
+        val nextVideo = if (index >= 0) videos.getOrNull(index + 1)?.uri else null
         val saved = playback.find(uri.toString(), size) ?: Playback(uri.toString(), size)
+        val subtitles = library.externalSubtitles(uri.fileName, siblings)
+        val item = MediaItem.Builder()
+            .setUri(uri)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(uri.fileName).build())
+            .setSubtitleConfigurations(subtitles)
+            .build()
+        next = nextVideo
         memory = saved
         delayMs.value = saved.subtitleDelayMs
         delay.us = saved.subtitleDelayMs * 1000
-        return MediaItem.Builder()
-            .setUri(uri)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(uri.fileName).build())
-            .setSubtitleConfigurations(library.externalSubtitles(uri.fileName, siblings))
-            .build()
+        return item
     }
 }
 

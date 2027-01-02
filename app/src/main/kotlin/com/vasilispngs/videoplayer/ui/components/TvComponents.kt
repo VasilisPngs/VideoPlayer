@@ -174,7 +174,7 @@ internal fun TvSnackbarHost(
     hostState: SnackbarHostState,
     actionFocus: FocusRequester,
     upFocus: FocusRequester,
-    leftFocus: FocusRequester = FocusRequester.Default,
+    startFocus: FocusRequester = FocusRequester.Default,
     modifier: Modifier = Modifier
 ) {
     SnackbarHost(hostState = hostState, modifier = modifier) { data ->
@@ -216,7 +216,7 @@ internal fun TvSnackbarHost(
                             .focusRequester(actionFocus)
                             .focusProperties {
                                 up = upFocus
-                                left = leftFocus
+                                start = startFocus
                             }
                             .tvFocusScale(focusedScale = TV_BUTTON_FOCUS_SCALE)
                     ) {

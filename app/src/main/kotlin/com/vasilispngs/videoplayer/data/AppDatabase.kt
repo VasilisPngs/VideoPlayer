@@ -5,6 +5,7 @@ import androidx.room3.AutoMigration
 import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Database
+import androidx.room3.Delete
 import androidx.room3.DeleteColumn
 import androidx.room3.DeleteTable
 import androidx.room3.Entity
@@ -48,6 +49,9 @@ interface PlaybackDao {
 
     @Query("DELETE FROM playback WHERE uri = :uri")
     suspend fun forget(uri: String)
+
+    @Delete
+    suspend fun forget(playbacks: List<Playback>)
 }
 
 @Database(

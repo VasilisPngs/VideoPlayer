@@ -41,7 +41,7 @@ class HomeViewModel(
         combine(playback.inProgress(), volumes.filterNotNull()) { rows, mounted -> rows to mounted }
             .mapLatest { (rows, mounted) ->
                 val (existing, missing) = rows.partitionMountedExisting(mounted)
-                missing.forEach { playback.forget(it.uri) }
+                if (missing.isNotEmpty()) playback.forget(missing)
                 existing
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)

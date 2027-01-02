@@ -97,4 +97,38 @@ class ThumbnailsTest {
         assertEquals(setOf(key1, key3), remainingNames)
         assertTrue(key2 !in remainingNames)
     }
+
+    @Test
+    fun `invalidates in-memory cache when file changes and does not poison failed cache on disconnect`() = runTest {
+        val cache = temp.newFolder("frames-refresh")
+        val video = temp.newFile("episode.mkv").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val uri = Uri.fromFile(video)
+        var extractCount = 0
+        var disconnectOnFirst = true
+        val thumbnails = Thumbnails(
+            folder = cache,
+            extract = { file, _ ->
+                if (disconnectOnFirst) {
+                    disconnectOnFirst = false
+                    file.delete()
+                    null
+                } else {
+                    extractCount++
+                    Bitmap.createBitmap(16 + extractCount, 9, Bitmap.Config.ARGB_8888)
+                }
+            },
+            decode = { Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888) }
+        )
+
+        assertNull(thumbnails.load(uri, size))
+        video.writeBytes(byteArrayOf(1, 2, 3))
+        val first = thumbnails.load(uri, size)
+        assertNotNull(first)
+        assertEquals(17, first!!.width)
+
+        video.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
+        val second = thumbnails.load(uri, size)
+        assertNotNull(second)
+        assertEquals(18, second!!.width)
+    }
 }

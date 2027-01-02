@@ -51,13 +51,31 @@ class LibraryTest {
         val mounted = Volume("USB", Uri.fromFile(drive))
         val playback = Playback(Uri.fromFile(videoFile).toString(), 1)
 
-        val (existing, missing) = listOf(playback).partitionMountedExisting(listOf(mounted)) {
+        val (existing, missing) = listOf(playback).partitionMountedExisting(listOf(mounted)) { _, _ ->
             drive.deleteRecursively()
             false
         }
 
         assertEquals(emptyList<Playback>(), existing)
         assertEquals(emptyList<Playback>(), missing)
+    }
+
+    @Test
+    fun `treats replaced video with a different file size as missing and rejects missing file in size()`() = runTest {
+        val drive = folder.newFolder("replaced-usb")
+        val videoFile = File(drive, "Movie.mkv").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        val mounted = Volume("USB", Uri.fromFile(drive))
+        val stale = Playback(Uri.fromFile(videoFile).toString(), size = 2L)
+        val current = Playback(Uri.fromFile(videoFile).toString(), size = 4L)
+
+        val (existing, missing) = listOf(stale, current).partitionMountedExisting(listOf(mounted))
+
+        assertEquals(listOf(current), existing)
+        assertEquals(listOf(stale), missing)
+
+        val gone = File(drive, "Missing.mkv")
+        val thrown = runCatching { library.size(Uri.fromFile(gone)) }.exceptionOrNull()
+        assertEquals(java.io.FileNotFoundException::class.java, thrown?.javaClass)
     }
 
     @Test

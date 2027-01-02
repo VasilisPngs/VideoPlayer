@@ -35,35 +35,55 @@ class Thumbnails internal constructor(
 ) {
     constructor(context: Context) : this(File(context.cacheDir, "frames"))
 
-    private val memory = object : LruCache<String, ImageBitmap>(MEMORY_BYTES) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int =
-            (value.width * value.height * BYTES_PER_PIXEL).coerceAtLeast(1)
+    private class MemoryEntry(val diskKey: String, val bitmap: ImageBitmap)
+
+    private val memory = object : LruCache<String, MemoryEntry>(MEMORY_BYTES) {
+        override fun sizeOf(key: String, value: MemoryEntry): Int =
+            (value.bitmap.width * value.bitmap.height * BYTES_PER_PIXEL).coerceAtLeast(1)
     }
     private val failed = ConcurrentHashMap.newKeySet<String>()
     private val frames = Dispatchers.IO.limitedParallelism(1)
 
-    fun cached(video: Uri, size: Size): ImageBitmap? = memory[memoryKey(video, size)]
+    fun cached(video: Uri, size: Size): ImageBitmap? = memory[memoryKey(video, size)]?.bitmap
 
     fun trimMemory() {
         memory.evictAll()
+        failed.clear()
     }
 
     suspend fun load(video: Uri, size: Size): ImageBitmap? = withContext(Dispatchers.IO) {
-        val file = video.toFile().takeIf(File::isFile) ?: return@withContext null
+        val key = memoryKey(video, size)
+        val file = video.toFile().takeIf(File::isFile) ?: run {
+            memory.remove(key)
+            return@withContext null
+        }
         val diskKey = thumbnailDiskKey(file, size)
-        if (diskKey in failed) return@withContext null
+        memory[key]?.takeIf { it.diskKey == diskKey }?.let { entry ->
+            File(folder, diskKey).takeIf(File::exists)?.setLastModified(nowMillis())
+            return@withContext entry.bitmap
+        }
+        if (diskKey in failed) {
+            memory.remove(key)
+            return@withContext null
+        }
         val stored = File(folder, diskKey)
         val bitmap = read(stored) ?: withContext(frames) {
             if (diskKey in failed) return@withContext null
             read(stored) ?: extract(file, size).also { extracted ->
                 if (extracted != null) {
                     store(extracted, stored)
-                } else {
+                } else if (file.isFile) {
                     failed.add(diskKey)
                 }
             }
         }
-        bitmap?.asImageBitmap()?.also { memory.put(memoryKey(video, size), it) }
+        val image = bitmap?.asImageBitmap()
+        if (image != null) {
+            memory.put(key, MemoryEntry(diskKey, image))
+        } else {
+            memory.remove(key)
+        }
+        image
     }
 
     private fun read(stored: File): Bitmap? {

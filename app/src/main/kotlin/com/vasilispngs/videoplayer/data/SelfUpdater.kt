@@ -421,7 +421,14 @@ internal fun Context.notifyUpdated() {
         Notification.Builder(this, UPDATES_CHANNEL)
             .setSmallIcon(R.drawable.ic_play_circle)
             .setContentTitle(getString(R.string.app_updated))
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             .setAutoCancel(true)
             .build()
     )

@@ -105,6 +105,7 @@ internal fun TvHomeContent(
     val snackbarAction = snackbarHostState?.currentSnackbarData?.visuals?.actionLabel != null
     var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<Playback?>(null) }
+    var removedUri by remember { mutableStateOf<String?>(null) }
     val currentReturnedConsumed by rememberUpdatedState(onReturnedUriConsumed)
     val currentFocusConsumed by rememberUpdatedState(onFocusConsumed)
     val currentHasContentChange by rememberUpdatedState(onHasContentChange)
@@ -129,12 +130,32 @@ internal fun TvHomeContent(
         if (loaded && !hasContent) homeRailFocus.requestFocusSafely()
     }
 
+    LaunchedEffect(removedUri, progress, hasContent) {
+        val removed = removedUri ?: return@LaunchedEffect
+        if (progress.any { it.uri == removed }) return@LaunchedEffect
+        removedUri = null
+        if (!hasContent) {
+            homeRailFocus.requestFocusSafely()
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        if (!targetFocus.tryFocus()) {
+            withFrameNanos { }
+            if (!targetFocus.tryFocus()) {
+                focus.requestFocusSafely()
+            }
+        }
+    }
+
     LaunchedEffect(loaded, returnedUri, progress, usb) {
         if (!loaded) return@LaunchedEffect
         val pendingReturn = returnedUri ?: return@LaunchedEffect
         val continueIndex = progress.indexOfFirst { it.uri == pendingReturn }
         val volumeIndex = usb.indexOfFirst { it.uri.toString() == pendingReturn }
-        if (continueIndex < 0 && volumeIndex < 0) return@LaunchedEffect
+        if (continueIndex < 0 && volumeIndex < 0) {
+            currentReturnedConsumed()
+            return@LaunchedEffect
+        }
         if (focusedKey != pendingReturn) {
             focusedKey = pendingReturn
             withFrameNanos { }
@@ -393,6 +414,11 @@ internal fun TvHomeContent(
             television = true,
             onDismiss = { removeTarget = null },
             onConfirm = {
+                val index = progress.indexOfFirst { it.uri == target.uri }
+                focusedKey = progress.getOrNull(index + 1)?.uri
+                    ?: progress.getOrNull(index - 1)?.uri
+                    ?: if (!allFiles && onAllFiles != null) ALL_FILES else usb.firstOrNull()?.uri?.toString()
+                removedUri = target.uri
                 onForget(target.uri)
                 removeTarget = null
             }

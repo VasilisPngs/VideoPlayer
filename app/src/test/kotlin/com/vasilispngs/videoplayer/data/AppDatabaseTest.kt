@@ -112,6 +112,26 @@ class AppDatabaseTest {
         }
     }
 
+    @Test
+    fun `forgets only exact stale uri and size pairs in a batch`() = runTest {
+        val database = AppDatabase.create(context)
+        try {
+            val playback = database.playback()
+            val stale = Playback(USB_MOVIE, 1, positionMs = 60_000, updatedAt = 3)
+            val current = Playback(USB_MOVIE, 2, positionMs = 30_000, updatedAt = 2)
+            val gone = Playback(USB_EPISODE, 1, positionMs = 10_000, updatedAt = 1)
+            playback.save(stale)
+            playback.save(current)
+            playback.save(gone)
+
+            playback.forget(listOf(stale, gone))
+
+            assertEquals(listOf(current), playback.inProgress().first())
+        } finally {
+            database.close()
+        }
+    }
+
     private companion object {
         const val USB_MOVIE = "file:///storage/1234-5678/Movie.mkv"
         const val USB_EPISODE = "file:///storage/1234-5678/Series/S01E01.mkv"

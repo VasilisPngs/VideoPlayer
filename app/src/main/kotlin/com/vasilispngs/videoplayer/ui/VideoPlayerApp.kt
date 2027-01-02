@@ -16,12 +16,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
@@ -31,11 +33,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.unit.IntOffset
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,8 +58,14 @@ import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.player.resetDisplayMode
 import com.vasilispngs.videoplayer.ui.components.SharedAxisTransitions
 import com.vasilispngs.videoplayer.ui.components.isTelevision
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
+import java.io.File
+
+private const val NOTIFICATION_ASKED_MARKER = "notification-permission-asked"
 
 @Serializable
 sealed interface Screen : NavKey {
@@ -78,11 +89,24 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     val context = LocalContext.current
     val activity = LocalActivity.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     val container = remember(context) { context.appContainer }
     val window = LocalWindow.current
     val playing = current is Screen.Player
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.checkSelfUpdate() }
     SideEffect(playing) { if (!playing) window?.resetDisplayMode() }
+    DisposableEffect(window, playing) {
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (playing) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (playing) controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
     val updateConfirmation by viewModel.updateConfirmation.collectAsStateWithLifecycle()
     updateConfirmation?.let { confirmation ->
         SideEffect(confirmation) {
@@ -92,7 +116,12 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
             }
         }
     }
-    val navigationBarScrim = WindowInsets.navigationBars.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val navigationBars = WindowInsets.navigationBars
+    val navigationBarScrim = navigationBars.getBottom(density) > 0 ||
+        navigationBars.getLeft(density, layoutDirection) > 0 ||
+        navigationBars.getRight(density, layoutDirection) > 0
     SideEffect(window, navigationBarScrim) { window?.isNavigationBarContrastEnforced = navigationBarScrim }
     val lightSystemBars = !playing && resources.getBoolean(R.bool.light_system_bars)
     SideEffect(window, lightSystemBars) {
@@ -108,10 +137,17 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     val snackbarHostState = remember { SnackbarHostState() }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.updateApp() }
     val onUpdateApp = {
-        if (askForNotifications(context, activity)) {
-            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
+        if (!needsNotificationCheck(context, activity)) {
             viewModel.updateApp()
+        } else {
+            scope.launch {
+                val ask = withContext(Dispatchers.IO) { consumeNotificationPrompt(context) }
+                if (ask) {
+                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.updateApp()
+                }
+            }
         }
     }
     val snackbarFocus = remember { FocusRequester() }
@@ -156,7 +192,6 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
         }
     }
     val consumeReturnedUri: () -> Unit = { returnedUri = null }
-    val density = LocalDensity.current
     val television = isTelevision()
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
@@ -374,6 +409,16 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     }
 }
 
-private fun askForNotifications(context: Context, activity: Activity?): Boolean =
+private fun needsNotificationCheck(context: Context, activity: Activity?): Boolean =
     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
         activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false
+
+private fun consumeNotificationPrompt(context: Context): Boolean {
+    val marker = File(context.noBackupFilesDir, NOTIFICATION_ASKED_MARKER)
+    if (marker.exists()) return false
+    val _ = runCatching {
+        marker.parentFile?.mkdirs()
+        marker.createNewFile()
+    }
+    return true
+}

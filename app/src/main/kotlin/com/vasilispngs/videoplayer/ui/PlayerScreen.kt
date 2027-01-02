@@ -63,9 +63,6 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.stringResource
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
@@ -100,6 +97,7 @@ import com.vasilispngs.videoplayer.player.text
 import com.vasilispngs.videoplayer.ui.components.OptionDialog
 import com.vasilispngs.videoplayer.ui.components.TV_BUTTON_FOCUS_SCALE
 import com.vasilispngs.videoplayer.ui.components.isTelevision
+import com.vasilispngs.videoplayer.ui.components.requestFocusSafely
 import com.vasilispngs.videoplayer.ui.components.tvFocusScale
 import com.vasilispngs.videoplayer.ui.components.tvOverscan
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
@@ -156,15 +154,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     val failure by viewModel.failure.collectAsStateWithLifecycle()
     val subtitleDelay by viewModel.subtitleDelayMs.collectAsStateWithLifecycle()
     val onRetry: () -> Unit = { attempt++ }
-
-    DisposableEffect(window) {
-        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-        }
-    }
 
     LifecycleStartEffect(viewModel, attempt) {
         if (attempt > 0) viewModel.prepareRetry()
@@ -398,8 +387,9 @@ internal fun PlayerContent(
     }
     val hide = {
         cancelStepSeek()
-        root.requestFocus()
+        root.requestFocusSafely()
         controls = false
+        focusControls = false
         syncing = false
         scrubbing = false
     }
@@ -449,14 +439,14 @@ internal fun PlayerContent(
 
     LaunchedEffect(player, switching, playbackError) {
         if (!switching && !playbackError && !controls && !syncing && next == null && menu == null) {
-            root.requestFocus()
+            root.requestFocusSafely()
         }
     }
 
     LaunchedEffect(pausedOnResume) {
         if (pausedOnResume && !playbackError && next == null) {
             controls = true
-            if (inputModeManager.inputMode == InputMode.Keyboard) focusControls = true
+            if (television || inputModeManager.inputMode == InputMode.Keyboard) focusControls = true
         }
     }
 
@@ -464,6 +454,7 @@ internal fun PlayerContent(
         if (playbackError || next != null || switching) {
             cancelStepSeek()
             controls = false
+            focusControls = false
             syncing = false
             scrubbing = false
             menu = null
@@ -492,7 +483,7 @@ internal fun PlayerContent(
                     onTap = {
                         if (controlsVisible || isSyncing) {
                             hide()
-                        } else if (!hasError && !hasNext) {
+                        } else if (!hasError && !hasNext && !isSwitching()) {
                             controls = true
                             interactions++
                         }
@@ -598,7 +589,7 @@ internal fun PlayerContent(
                 {
                     LaunchedEffect(focusControls) {
                         if (focusControls) {
-                            playFocus.requestFocus()
+                            playFocus.requestFocusSafely()
                             focusControls = false
                         }
                     }
@@ -615,7 +606,7 @@ internal fun PlayerContent(
                 if (television) {
                     LaunchedEffect(focusControls) {
                         if (focusControls) {
-                            playFocus.requestFocus()
+                            playFocus.requestFocusSafely()
                             focusControls = false
                         }
                     }
